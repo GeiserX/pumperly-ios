@@ -1,10 +1,13 @@
+import Combine
 import CoreLocation
 import SwiftUI
 
 struct ErrorView: View {
     let error: ShellError
     let action: () -> Void
-    @AppStorage(SharedSettings.fuelKey, store: SharedSettings().defaults) private var fuel: FuelType = .defaultFuel
+    // Not @AppStorage: its key has a dot, and key-value observing reads a dot as a path, so writes
+    // from CarPlay, the watch, Siri or Settings might never reach this view.
+    @State private var fuel = SharedSettings().fuel
     @Environment(\.scenePhase) private var scenePhase
     @State private var snapshot: StationCache.Snapshot?
 
@@ -26,6 +29,11 @@ struct ErrorView: View {
         .task(id: SnapshotKey(error: error, fuel: fuel, isActive: scenePhase == .active)) {
             guard scenePhase == .active else { return }
             snapshot = OfflineStations.showsCache(for: error) ? OfflineStations.load(fuel: fuel) : nil
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .receive(on: RunLoop.main)) { _ in
+            let current = SharedSettings().fuel
+            if current != fuel { fuel = current }
         }
     }
 
@@ -98,7 +106,9 @@ enum OfflineStations {
         ) {
             return snapshot.isNear(latitude: latitude, longitude: longitude) ? snapshot : nil
         }
-        if let saved = settings.lastLocation(now: now),
+        // Any saved position up to 7 days old can reject a far-away snapshot; the 2 h limit only
+        // guards a "near you" claim. With no position at all, a same-fuel snapshot under 24 h is shown.
+        if let saved = settings.savedLocation(now: now),
            !snapshot.isNear(latitude: saved.latitude, longitude: saved.longitude) { return nil }
         return snapshot
     }
