@@ -9,8 +9,10 @@ enum AccessoryText {
 
     /// The station the accessory families show: the first row, the cheapest (or nearest for EV).
     static func cheapest(_ entry: CheapestNearbyEntry) -> StationRow? {
-        if case .stations(let rows) = entry.content { return rows.first }
-        return nil
+        switch entry.content {
+        case .stations(let rows), .lastKnownArea(let rows): return rows.first
+        default: return nil
+        }
     }
 
     /// A short fuel code that fits the inline line, such as "B7" or "GLP".
@@ -26,13 +28,18 @@ enum AccessoryText {
             if !rows.isEmpty { return nil }
             key = "message.empty"
         case .lastKnownArea(let rows):
-            let label = rows.isEmpty ? "location.lastKnownArea.empty" : "location.lastKnownArea"
-            return NSLocalizedString(label, bundle: bundle, comment: "")
+            guard rows.isEmpty else { return nil }
+            return NSLocalizedString("location.lastKnownArea.empty", bundle: bundle, comment: "")
         case .needsLocation: key = "message.needsLocation"
         case .empty: key = "message.empty"
         case .unavailable: key = "message.unavailable"
         }
         return NSLocalizedString(key, tableName: table, bundle: bundle, comment: "Lock Screen widget message")
+    }
+
+    static func areaLabel(entry: CheapestNearbyEntry, bundle: Bundle = .main) -> String? {
+        guard entry.isLastKnownArea else { return nil }
+        return NSLocalizedString("location.lastKnownArea", bundle: bundle, comment: "")
     }
 
     /// One line, such as "B7 1,459 € · Repsol Madrid 1,1 km", or "B7 · Offline".
@@ -41,13 +48,16 @@ enum AccessoryText {
         guard let row = cheapest(entry) else {
             return "\(code) · \(message(entry: entry, bundle: bundle) ?? dash)"
         }
-        return "\(code) \(row.valueText ?? dash) · \(row.name) \(row.distanceText)"
+        let detail = areaLabel(entry: entry, bundle: bundle).map { "· \($0)" } ?? row.distanceText
+        return "\(code) \(row.valueText ?? dash) · \(row.name) \(detail)"
     }
 
     /// The fallback when the full line does not fit: "B7 1,459 €", or the bare message.
     static func inlineCompact(entry: CheapestNearbyEntry, bundle: Bundle = .main) -> String {
         guard let row = cheapest(entry) else { return message(entry: entry, bundle: bundle) ?? dash }
-        return "\(shortCode(entry.fuel, bundle: bundle)) \(row.valueText ?? dash)"
+        let price = "\(shortCode(entry.fuel, bundle: bundle)) \(row.valueText ?? dash)"
+        guard let label = areaLabel(entry: entry, bundle: bundle) else { return price }
+        return "\(price) · \(label)"
     }
 
     static func circularValue(entry: CheapestNearbyEntry) -> String {
@@ -59,8 +69,9 @@ enum AccessoryText {
     }
 
     /// The last line of the rectangular family: "1,459 € · 1,1 km".
-    static func rectangularDetail(_ row: StationRow) -> String {
-        "\(row.valueText ?? dash) · \(row.distanceText)"
+    static func rectangularDetail(_ row: StationRow, entry: CheapestNearbyEntry, bundle: Bundle = .main) -> String {
+        let detail = areaLabel(entry: entry, bundle: bundle) ?? row.distanceText
+        return "\(row.valueText ?? dash) · \(detail)"
     }
 
     static func fuelSymbol(_ fuel: FuelType) -> String {
@@ -109,9 +120,17 @@ struct AccessoryCircularView: View {
                     .accessibilityLabel(message)
             } else {
                 VStack(spacing: 0) {
-                    Image(systemName: AccessoryText.fuelSymbol(entry.fuel))
-                        .font(.caption2.weight(.semibold))
-                        .widgetAccentable()
+                    if let label = AccessoryText.areaLabel(entry: entry) {
+                        Text(label)
+                            .font(.system(size: 9, weight: .semibold))
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.7)
+                    } else {
+                        Image(systemName: AccessoryText.fuelSymbol(entry.fuel))
+                            .font(.caption2.weight(.semibold))
+                            .widgetAccentable()
+                    }
                     Text(AccessoryText.circularValue(entry: entry))
                         .font(.system(.title3, design: .rounded).weight(.bold))
                         .foregroundStyle(renderingMode == .fullColor ? Color("BrandGreen") : Color.primary)
@@ -142,7 +161,7 @@ struct AccessoryRectangularView: View {
                 Text(row.name)
                     .font(.body.weight(.semibold))
                     .lineLimit(1)
-                Text(AccessoryText.rectangularDetail(row))
+                Text(AccessoryText.rectangularDetail(row, entry: entry))
                     .font(.system(.body, design: .rounded).weight(.bold))
                     .foregroundStyle(renderingMode == .fullColor ? Color("BrandGreen") : Color.primary)
                     .lineLimit(1)

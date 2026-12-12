@@ -105,9 +105,10 @@ final class AccessoryViewsTests: XCTestCase {
     }
 
     func testRectangularDetail() throws {
-        let row = try XCTUnwrap(AccessoryText.cheapest(entry(.b7, .success(pricedStations), locale: spanish)))
+        let sample = entry(.b7, .success(pricedStations), locale: spanish)
+        let row = try XCTUnwrap(AccessoryText.cheapest(sample))
         XCTAssertEqual(row.name, "Repsol")
-        XCTAssertEqual(AccessoryText.rectangularDetail(row), "1,459\u{00A0}€ · 1,1 km")
+        XCTAssertEqual(AccessoryText.rectangularDetail(row, entry: sample), "1,459\u{00A0}€ · 1,1 km")
     }
 
     func testLastKnownAreaSurvivesCachedPricesAndCompactLayouts() throws {
@@ -115,8 +116,19 @@ final class AccessoryViewsTests: XCTestCase {
         saved.asOf = now
         let area = saved.inLastKnownArea(true)
         XCTAssertEqual(area.asOf, now)
-        XCTAssertEqual(AccessoryText.inline(entry: area, bundle: try bundle("en")), "B7 · Last known area")
-        XCTAssertEqual(AccessoryText.inlineCompact(entry: area, bundle: try bundle("es")), "Última zona conocida")
+        let en = try bundle("en")
+        let es = try bundle("es")
+        let first = try XCTUnwrap(AccessoryText.cheapest(area))
+        XCTAssertEqual(first, AccessoryText.cheapest(saved))
+        XCTAssertNil(AccessoryText.message(entry: area))
+        XCTAssertEqual(AccessoryText.inline(entry: area, bundle: en), "B7 €1.459 · Repsol · Last known area")
+        XCTAssertEqual(AccessoryText.inlineCompact(entry: area, bundle: es), "B7 €1.459 · Última zona conocida")
+        XCTAssertEqual(AccessoryText.circularValue(entry: area), "1.459")
+        XCTAssertEqual(AccessoryText.areaLabel(entry: area, bundle: es), "Última zona conocida")
+        XCTAssertEqual(AccessoryText.rectangularDetail(first, entry: area, bundle: en), "€1.459 · Last known area")
+        let empty = entry(.b7, .success([]), locale: english).inLastKnownArea(true)
+        XCTAssertNil(AccessoryText.cheapest(empty))
+        XCTAssertEqual(AccessoryText.message(entry: empty, bundle: en), "No stations in your last known area.")
         XCTAssertEqual(TimelineMapping.tapURL(for: area), TimelineMapping.tapURL(for: saved))
         XCTAssertEqual(saved.inLastKnownArea(false), saved)
     }

@@ -332,18 +332,26 @@ final class GeolocationBridgeTests: XCTestCase {
         XCTAssertTrue(handler.bodies.first?["timeout"] is NSNull)
     }
 
-    func testOneShotAndBridgeRequireRecentAccurateFixes() {
+    func testRecentFixesRespectNearbyAccuracyAuthorizationAndPageAge() {
         let now = Date()
         func fix(_ accuracy: Double, age: TimeInterval = 0) -> CLLocation {
             CLLocation(coordinate: CLLocationCoordinate2D(latitude: 40, longitude: -3), altitude: 0,
                        horizontalAccuracy: accuracy, verticalAccuracy: -1, timestamp: now.addingTimeInterval(-age))
         }
-        for location in [fix(-1), fix(101), fix(10, age: 900), fix(10, age: -60)] {
-            XCTAssertNil(OneShotLocator.recent(location, now: now))
+        for location in [fix(-1), fix(10, age: 900), fix(10, age: -60)] {
+            XCTAssertNil(OneShotLocator.recent(location, accuracyAuthorization: .fullAccuracy, now: now))
+            XCTAssertNil(OneShotLocator.recent(location, accuracyAuthorization: .reducedAccuracy, now: now))
             XCTAssertFalse(GeolocationBridge.cachedFixUsable(location: location, maximumAgeMs: 960_000, now: now))
         }
-        XCTAssertNotNil(OneShotLocator.recent(fix(0), now: now))
-        XCTAssertNotNil(OneShotLocator.recent(fix(100, age: 899), now: now))
+        for location in [fix(0), fix(100, age: 899), fix(500), fix(5_000)] {
+            XCTAssertNotNil(OneShotLocator.recent(location, accuracyAuthorization: .fullAccuracy, now: now))
+            XCTAssertNotNil(CarPlayLocator.recent(location, accuracyAuthorization: .fullAccuracy, now: now))
+        }
+        XCTAssertNil(OneShotLocator.recent(fix(5_001), accuracyAuthorization: .fullAccuracy, now: now))
+        for location in [fix(500), fix(5_000), fix(8_000)] {
+            XCTAssertNotNil(OneShotLocator.recent(location, accuracyAuthorization: .reducedAccuracy, now: now))
+            XCTAssertTrue(GeolocationBridge.cachedFixUsable(location: location, maximumAgeMs: 60_000, now: now))
+        }
     }
 
     @MainActor
@@ -359,10 +367,10 @@ final class GeolocationBridgeTests: XCTestCase {
         guard let webView = await loadPage("""
             var values = [];
             function record(p) {
-              values.push(p.coords.latitude);
+              values.push(p.coords.accuracy);
               if (values.length === 2) window.result = values.join(",");
             }
-            navigator.geolocation.getCurrentPosition(record, null, {maximumAge: 60000});
+            navigator.geolocation.getCurrentPosition(record, null, {timeout: 10000, maximumAge: 60000});
             navigator.geolocation.getCurrentPosition(record, null, {maximumAge: 0});
             """, handler: bridge) else { return }
         guard try await waitFor("both location requests", { manager.calls.count >= 2 }) else { return }
@@ -373,15 +381,26 @@ final class GeolocationBridgeTests: XCTestCase {
             bridge.locationManager(manager, didUpdateLocations: [fix])
         }
         send(1, accuracy: -1, age: 0)
-        send(2, accuracy: 101, age: 0)
         send(3, accuracy: 10, age: 120)
         XCTAssertNil(settings.lastLocation())
-        send(4, accuracy: 10, age: 30)
+        send(4, accuracy: 500, age: 30)
         XCTAssertEqual(settings.lastLocation()?.latitude, 4)
         XCTAssertLessThan(defaults.double(forKey: SharedSettings.locationDateKey), Date().timeIntervalSince1970 - 25)
-        send(5, accuracy: 10, age: 0)
+        send(5, accuracy: 5_000, age: 0)
         guard let result = try await waitForResult(webView) else { return }
-        XCTAssertEqual(result as? String, "4,5")
+        XCTAssertEqual(result as? String, "500,5000")
+
+        _ = try await webView.evaluateJavaScript("""
+            window.result = null;
+            values = [];
+            navigator.geolocation.watchPosition(record);
+            """)
+        guard try await waitFor("watch updates", { manager.calls.contains("start") }) else { return }
+        send(6, accuracy: -1, age: 0)
+        send(7, accuracy: 500, age: 0)
+        send(8, accuracy: 5_000, age: 0)
+        guard let watched = try await waitForResult(webView) else { return }
+        XCTAssertEqual(watched as? String, "500,5000")
     }
 
     func testCachedFixWithinMaximumAgeIsUsable() {
