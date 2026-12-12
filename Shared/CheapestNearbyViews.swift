@@ -40,7 +40,7 @@ struct CheapestNearbyView: View {
         }
         .widgetURL(TimelineMapping.tapURL(for: entry))
         .containerBackground(for: .widget) { Color("WidgetBackground") }
-        .environment(\.stationsAsOf, entry.asOf)
+        .environment(\.stationsAsOf, AccessoryText.cachedTime(entry: entry))
     }
 }
 
@@ -56,7 +56,7 @@ private struct HeaderView: View {
                 .lineLimit(1)
                 .foregroundStyle(.secondary)
             if let asOf {
-                AsOfLabel(text: TimelineMapping.asOfText(asOf)).fixedSize()
+                AsOfLabel(text: asOf).fixedSize()
             }
         }
         .font(.caption2.weight(.semibold))

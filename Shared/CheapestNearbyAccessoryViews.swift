@@ -42,7 +42,7 @@ enum AccessoryText {
         return NSLocalizedString("location.lastKnownArea", bundle: bundle, comment: "")
     }
 
-    /// Include the weekday when the last successful fetch was on a previous day.
+    /// WidgetKit can render future entries in advance. Use the day the entry takes effect.
     static func cachedTime(entry: CheapestNearbyEntry) -> String? {
         entry.asOf.map { TimelineMapping.asOfText($0, now: entry.date) }
     }

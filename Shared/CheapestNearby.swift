@@ -197,6 +197,13 @@ enum TimelineMapping {
         case .stations(let rows), .lastKnownArea(let rows):
             if !rows.isEmpty {
                 let expiry = (entry.asOf ?? entry.date).addingTimeInterval(StationCache.maxAge)
+                // The cached time needs a weekday once the local day changes.
+                if let savedAt = entry.asOf,
+                   let midnight = Calendar.current.dateInterval(of: .day, for: entry.date)?.end,
+                   midnight < expiry {
+                    entries.append(CheapestNearbyEntry(date: midnight, fuel: entry.fuel,
+                                                       content: entry.content, asOf: savedAt))
+                }
                 entries.append(CheapestNearbyEntry(date: expiry, fuel: entry.fuel, content: .unavailable))
             }
         default: break
@@ -290,12 +297,12 @@ enum TimelineMapping {
 }
 
 private struct StationsAsOfKey: EnvironmentKey {
-    static let defaultValue: Date? = nil
+    static let defaultValue: String? = nil
 }
 
 extension EnvironmentValues {
     /// When the widget's rows come from the offline cache, the time they were fetched.
-    var stationsAsOf: Date? {
+    var stationsAsOf: String? {
         get { self[StationsAsOfKey.self] }
         set { self[StationsAsOfKey.self] = newValue }
     }

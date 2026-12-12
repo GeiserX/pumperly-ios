@@ -133,6 +133,8 @@ final class StationCacheTests: XCTestCase {
     }
 
     func testCachedPricesExpireEvenIfWidgetKitDelaysTheNextRefresh() throws {
+        // Keep the final hour before expiry clear of midnight in every time zone.
+        let now = Calendar.current.startOfDay(for: self.now).addingTimeInterval(12 * 3600)
         let saved = try snapshot(savedAt: now.addingTimeInterval(-23 * 3600))
         let entry = TimelineMapping.entry(date: now, fuel: .b7, result: .failure(URLError(.timedOut)),
                                           cached: saved).inLastKnownArea(true)
@@ -141,6 +143,32 @@ final class StationCacheTests: XCTestCase {
         let expiry = CheapestNearbyEntry(date: now.addingTimeInterval(3600), fuel: .b7, content: .unavailable)
         XCTAssertEqual(TimelineMapping.timeline(for: entry).entries, [entry, expiry])
         XCTAssertEqual(TimelineMapping.nextRefresh(after: entry), now.addingTimeInterval(900))
+    }
+
+    func testCachedPricesGainAWeekdayAtMidnightBeforeExpiry() throws {
+        let calendar = Calendar(identifier: .gregorian)
+        let savedAt = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 9, day: 21, hour: 23)))
+        let midnight = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 9, day: 22)))
+        let entry = TimelineMapping.entry(date: savedAt, snapshot: try snapshot(savedAt: savedAt)).inLastKnownArea(true)
+        let entries = TimelineMapping.timeline(for: entry).entries
+        let next = try XCTUnwrap(entries.first { $0.date == midnight })
+        let expiry = CheapestNearbyEntry(date: savedAt.addingTimeInterval(24 * 3600), fuel: .b7, content: .unavailable)
+        XCTAssertEqual(entries, [entry, next, expiry])
+        XCTAssertEqual(next.content, entry.content)
+        XCTAssertEqual(next.asOf, savedAt)
+        let cachedTime = try XCTUnwrap(AccessoryText.cachedTime(entry: next))
+        XCTAssertEqual(cachedTime, TimelineMapping.asOfText(savedAt, now: midnight))
+        XCTAssertNotEqual(cachedTime, AccessoryText.cachedTime(entry: entry))
+        let label = TimelineMapping.asOfText(savedAt, now: next.date, locale: english)
+        XCTAssertTrue(label.contains("Mon"), label)
+    }
+
+    func testMidnightAtCacheExpiryOnlyShowsUnavailable() throws {
+        let midnight = Calendar.current.startOfDay(for: now)
+        let savedAt = midnight.addingTimeInterval(-StationCache.maxAge)
+        let entry = TimelineMapping.entry(date: midnight.addingTimeInterval(-60), snapshot: try snapshot(savedAt: savedAt))
+        let expiry = CheapestNearbyEntry(date: midnight, fuel: .b7, content: .unavailable)
+        XCTAssertEqual(TimelineMapping.timeline(for: entry).entries, [entry, expiry])
     }
 
     func testExpiryBeforeRetryAndAtTheBoundary() throws {
