@@ -111,6 +111,35 @@ final class AccessoryViewsTests: XCTestCase {
         XCTAssertEqual(AccessoryText.rectangularDetail(row, entry: sample), "1,459\u{00A0}€ · 1,1 km")
     }
 
+    func testReportLabelDistinguishesOlderDatesFromTodaysTimes() throws {
+        var sample = station(id: "A", name: "Station A", price: 1.5, distance: 1)
+        XCTAssertNil(TimelineMapping.row(for: sample, fuel: .b7).reportText(now: now))
+        sample.reportedAt = now
+        let row = TimelineMapping.row(for: sample, fuel: .b7)
+        let time = now.formatted(date: .omitted, time: .shortened)
+        let dateAndTime = now.formatted(date: .numeric, time: .shortened)
+        XCTAssertEqual(row.reportText(now: now, bundle: try bundle("en")), "Reported \(time)")
+        XCTAssertEqual(row.reportText(now: now.addingTimeInterval(9 * 86400), bundle: try bundle("es")),
+                       "Confirmado \(dateAndTime)")
+    }
+
+    func testCachedAccessoriesIncludeFetchTimeForTheSameLiveRows() throws {
+        let live = entry(.b7, .success(pricedStations), locale: english)
+        var cached = live
+        let saved = now.addingTimeInterval(-23 * 3600)
+        cached.asOf = saved
+        let time = TimelineMapping.asOfText(saved, now: now)
+        XCTAssertNil(AccessoryText.cachedTime(entry: live))
+        XCTAssertEqual(AccessoryText.cachedTime(entry: cached), time)
+        for language in ["es", "en"] {
+            let strings = try bundle(language)
+            XCTAssertTrue(AccessoryText.inline(entry: cached, bundle: strings).contains(time))
+            XCTAssertTrue(AccessoryText.inlineCompact(entry: cached, bundle: strings).contains(time))
+            XCTAssertFalse(AccessoryText.inline(entry: live, bundle: strings).contains(time))
+            XCTAssertFalse(AccessoryText.inlineCompact(entry: live, bundle: strings).contains(time))
+        }
+    }
+
     func testLastKnownAreaSurvivesCachedPricesAndCompactLayouts() throws {
         var saved = entry(.b7, .success(pricedStations), locale: english)
         saved.asOf = now
@@ -121,8 +150,9 @@ final class AccessoryViewsTests: XCTestCase {
         let first = try XCTUnwrap(AccessoryText.cheapest(area))
         XCTAssertEqual(first, AccessoryText.cheapest(saved))
         XCTAssertNil(AccessoryText.message(entry: area))
-        XCTAssertEqual(AccessoryText.inline(entry: area, bundle: en), "B7 €1.459 · Repsol · Last known area")
-        XCTAssertEqual(AccessoryText.inlineCompact(entry: area, bundle: es), "B7 €1.459 · Última zona conocida")
+        let time = TimelineMapping.asOfText(now, now: now)
+        XCTAssertEqual(AccessoryText.inline(entry: area, bundle: en), "B7 €1.459 · As of \(time) · Repsol · Last known area")
+        XCTAssertEqual(AccessoryText.inlineCompact(entry: area, bundle: es), "\(time) · B7 €1.459 · Última zona conocida")
         XCTAssertEqual(AccessoryText.circularValue(entry: area), "1.459")
         XCTAssertEqual(AccessoryText.areaLabel(entry: area, bundle: es), "Última zona conocida")
         XCTAssertEqual(AccessoryText.rectangularDetail(first, entry: area, bundle: en), "€1.459 · Last known area")

@@ -12,12 +12,40 @@ final class StationsDecodingTests: XCTestCase {
         XCTAssertEqual(first.brand, "Blanca")
         XCTAssertEqual(first.price, 1.969)
         XCTAssertNil(first.priceEur)
+        let reportedAt = try XCTUnwrap(first.reportedAt)
+        XCTAssertEqual(reportedAt.timeIntervalSince1970, 1_791_179_799.529, accuracy: 0.001)
         XCTAssertEqual(first.currency, "EUR")
         XCTAssertEqual(first.distanceKm, 1.308, accuracy: 0.0001)
         // GeoJSON order is [longitude, latitude].
         XCTAssertEqual(first.latitude, 40.405278, accuracy: 0.000001)
         XCTAssertEqual(first.longitude, -3.703139, accuracy: 0.000001)
         XCTAssertNil(first.powerKw)
+    }
+
+    func testPriceReportTimeIsOptionalAndIndependentOfDownloadTime() throws {
+        let data = Data("""
+        {"features":[
+          {"geometry":{"coordinates":[1,2]},"properties":{
+            "id":"A","externalId":"A","country":"ES","name":"Station A","city":"Town",
+            "price":1.50,"currency":"EUR","distanceKm":1,"reportedAt":"2026-01-01T10:00:00Z"}},
+          {"geometry":{"coordinates":[1,2]},"properties":{
+            "id":"B","externalId":"B","country":"ES","name":"Station B","city":"Town",
+            "price":1.60,"currency":"EUR","distanceKm":2,"reportedAt":"2026-01-10T10:00:00.000Z"}},
+          {"geometry":{"coordinates":[1,2]},"properties":{
+            "id":"C","externalId":"C","country":"ES","name":"Station C","city":"Town",
+            "price":1.70,"currency":"EUR","distanceKm":3,"reportedAt":"invalid"}}
+        ]}
+        """.utf8)
+        let stations = try StationsAPI.decode(data)
+        let savedAt = try XCTUnwrap(stations[1].reportedAt).addingTimeInterval(600)
+        let snapshot = StationCache.Snapshot(savedAt: savedAt, fuel: .b7, latitude: 2, longitude: 1, stations: stations)
+        let entry = TimelineMapping.entry(date: savedAt, snapshot: snapshot)
+        guard case .stations(let rows) = entry.content else { return XCTFail("expected stations") }
+        XCTAssertEqual(entry.asOf, savedAt)
+        XCTAssertEqual(rows.map(\.id), ["A", "B", "C"])
+        XCTAssertEqual(rows[0].reportedAt, savedAt.addingTimeInterval(-9 * 86400 - 600))
+        XCTAssertEqual(rows[1].reportedAt, savedAt.addingTimeInterval(-600))
+        XCTAssertNil(rows[2].reportedAt)
     }
 
     func testDecodesEuroPriceAlongsideLocalPrice() throws {

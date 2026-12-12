@@ -1,3 +1,4 @@
+import WidgetKit
 import XCTest
 @testable import Pumperly
 
@@ -73,6 +74,7 @@ final class StationCacheTests: XCTestCase {
         let loaded = try XCTUnwrap(cache.load(now: now))
         XCTAssertEqual(loaded.stations.map(\.name), ["Station A"])
         XCTAssertNil(loaded.stations[0].priceEur)
+        XCTAssertNil(loaded.stations[0].reportedAt)
     }
 
     func testClearRemovesTheFile() throws {
@@ -119,6 +121,38 @@ final class StationCacheTests: XCTestCase {
         XCTAssertEqual(entry.asOf, now)
         // Cached rows still mean the fetch failed, so the widget tries again soon.
         XCTAssertEqual(TimelineMapping.nextRefresh(after: entry), entry.date.addingTimeInterval(15 * 60))
+    }
+
+    func testCachedPricesExpireEvenIfWidgetKitDelaysTheNextRefresh() throws {
+        let saved = try snapshot(savedAt: now.addingTimeInterval(-23 * 3600))
+        let entry = TimelineMapping.entry(date: now, fuel: .b7, result: .failure(URLError(.timedOut)),
+                                          cached: saved).inLastKnownArea(true)
+        XCTAssertEqual(entry.asOf, saved.savedAt)
+        XCTAssertTrue(entry.isLastKnownArea)
+        let expiry = CheapestNearbyEntry(date: now.addingTimeInterval(3600), fuel: .b7, content: .unavailable)
+        XCTAssertEqual(TimelineMapping.timeline(for: entry).entries, [entry, expiry])
+        XCTAssertEqual(TimelineMapping.nextRefresh(after: entry), now.addingTimeInterval(900))
+    }
+
+    func testExpiryBeforeRetryAndAtTheBoundary() throws {
+        let saved = try snapshot(savedAt: now.addingTimeInterval(-23 * 3600 - 59 * 60))
+        let entry = TimelineMapping.entry(date: now, snapshot: saved)
+        let expiry = now.addingTimeInterval(60)
+        XCTAssertEqual(TimelineMapping.nextRefresh(after: entry), expiry)
+        let unavailable = CheapestNearbyEntry(date: expiry, fuel: .b7, content: .unavailable)
+        XCTAssertEqual(TimelineMapping.timeline(for: entry).entries, [entry, unavailable])
+        let expired = TimelineMapping.entry(date: expiry, snapshot: saved)
+        XCTAssertEqual(expired, unavailable)
+        XCTAssertEqual(TimelineMapping.timeline(for: expired).entries, [unavailable])
+    }
+
+    func testLivePricesExpireFromFetchTimeWithoutAnOfflineLabel() {
+        let live = TimelineMapping.sample(date: now, fuel: .b7)
+        XCTAssertNil(live.asOf)
+        let expiry = CheapestNearbyEntry(date: now.addingTimeInterval(StationCache.maxAge),
+                                         fuel: .b7, content: .unavailable)
+        XCTAssertEqual(TimelineMapping.timeline(for: live).entries, [live, expiry])
+        XCTAssertEqual(TimelineMapping.nextRefresh(after: live), now.addingTimeInterval(3600))
     }
 
     func testFailedFetchWithStaleCacheIsUnavailable() throws {

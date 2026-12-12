@@ -18,7 +18,7 @@ struct WatchCheapestNearbyProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<CheapestNearbyEntry>) -> Void) {
         Task {
             let entry = await WatchStations.loadEntry(fuel: SharedSettings().fuel, askPermission: false)
-            completion(Timeline(entries: [entry], policy: .after(TimelineMapping.nextRefresh(after: entry))))
+            completion(TimelineMapping.timeline(for: entry))
         }
     }
 }

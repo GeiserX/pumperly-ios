@@ -45,6 +45,23 @@ struct Station: Codable, Equatable, Sendable {
     let distanceKm: Double
     let powerKw: Double?
     var evFees: EVFees? = nil
+    /// When the source last reported or confirmed the price, independent of the local fetch.
+    var reportedAt: Date? = nil
+}
+
+/// Keep a missing or malformed timestamp from losing an otherwise usable station.
+private struct PriceReportTime: Decodable {
+    let date: Date?
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        guard let text = try? container.decode(String.self) else {
+            date = nil
+            return
+        }
+        date = (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(text))
+            ?? (try? Date.ISO8601FormatStyle().parse(text))
+    }
 }
 
 private struct FeatureCollection: Decodable {
@@ -59,6 +76,7 @@ private struct FeatureCollection: Decodable {
             let city: String
             let price: Double?
             let priceEur: Double?
+            let reportedAt: PriceReportTime?
             let currency: String
             let distanceKm: Double
             let powerKw: Double?
@@ -105,7 +123,8 @@ enum StationsAPI {
             return Station(id: p.id, externalId: p.externalId, country: p.country, name: p.name,
                            brand: p.brand, city: p.city, latitude: coords[1], longitude: coords[0],
                            price: p.price, priceEur: p.priceEur, currency: p.currency,
-                           distanceKm: p.distanceKm, powerKw: p.powerKw, evFees: p.evFees)
+                           distanceKm: p.distanceKm, powerKw: p.powerKw, evFees: p.evFees,
+                           reportedAt: p.reportedAt?.date)
         }
     }
 
