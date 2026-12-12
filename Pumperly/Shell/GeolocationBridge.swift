@@ -229,11 +229,13 @@ final class GeolocationBridge: NSObject, WKScriptMessageHandler, CLLocationManag
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let status = manager.authorizationStatus
         MainActor.assumeIsolated {
-            // Permission withdrawn: the widget must not keep using a position saved earlier.
+            // Permission withdrawn (denied, restricted, "Ask Next Time" or an ended "Allow Once"):
+            // nothing may keep using a position or stations saved earlier.
+            if !OneShotLocator.isAllowed(status) {
+                prefetcher.permissionRevoked()
+            }
             if !oneShotIDs.isEmpty || !watchIDs.isEmpty {
                 proceed()
-            } else if status == .denied || status == .restricted {
-                prefetcher.permissionRevoked()
             }
         }
     }

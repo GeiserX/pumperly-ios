@@ -75,7 +75,6 @@ final class GeolocationBridgeTests: XCTestCase {
     @MainActor
     func testRevocationDuringPrefetchClearsPositionAndDiscardsLateResults() async throws {
         let (settings, cache) = try isolatedStorage()
-        try cache.save(.init(savedAt: Date(), fuel: settings.fuel, latitude: 40, longitude: -3, stations: []))
 
         var response: CheckedContinuation<[Station], Never>?
         let prefetcher = NearbyPrefetcher(settings: settings, cache: { cache }) { _, _, _ in
@@ -97,6 +96,8 @@ final class GeolocationBridgeTests: XCTestCase {
         try await waitFor(seconds: 5) { response != nil }
         let pending = try XCTUnwrap(response)
         XCTAssertNotNil(settings.lastLocation())
+        // A snapshot from an earlier fetch, which the revocation must remove.
+        try cache.save(.init(savedAt: Date(), fuel: settings.fuel, latitude: 40, longitude: -3, stations: []))
         XCTAssertNotNil(cache.load())
 
         manager.status = .denied
@@ -113,6 +114,24 @@ final class GeolocationBridgeTests: XCTestCase {
         XCTAssertNil(prefetcher.inFlight)
         XCTAssertNil(settings.lastLocation())
         XCTAssertFalse(FileManager.default.fileExists(atPath: cache.fileURL.path))
+    }
+
+    /// "Ask Next Time" or the end of an "Allow Once" grant reads as not determined: that is a
+    /// revocation too, so the offline screen and widget stop showing the old position.
+    @MainActor
+    func testPermissionFallingBackToNotDeterminedClearsSavedData() throws {
+        let (settings, cache) = try isolatedStorage()
+        let prefetcher = NearbyPrefetcher(settings: settings, cache: { cache }) { _, _, _ in [] }
+        let manager = FakeLocationManager()
+        let bridge = GeolocationBridge(manager: manager, prefetcher: prefetcher)
+        settings.saveLocation(latitude: 40, longitude: -3, at: Date())
+        try cache.save(.init(savedAt: Date(), fuel: settings.fuel, latitude: 40, longitude: -3, stations: []))
+        XCTAssertNotNil(settings.lastLocation())
+
+        manager.status = .notDetermined
+        bridge.locationManagerDidChangeAuthorization(manager)
+        XCTAssertNil(settings.lastLocation())
+        XCTAssertNil(cache.load())
     }
 
     @MainActor
