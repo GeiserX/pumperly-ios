@@ -4,12 +4,15 @@ import WidgetKit
 /// What every complication family shows, worked out once from the entry.
 struct ComplicationSummary: Equatable {
     let symbol: String
-    /// The cheapest price (or charger power), or a dash.
+    /// The full price and charger details, or a dash.
     let value: String
     /// The station's name, or a short status.
     let detail: String
     /// The station's distance; nil for a status.
     let distance: String?
+
+    var compactValue = "—"
+    var compactUnit: String?
 
     init(entry: CheapestNearbyEntry) {
         switch entry.content {
@@ -17,6 +20,8 @@ struct ComplicationSummary: Equatable {
             let first = rows.first
             symbol = entry.fuel.watchSymbol
             value = first?.valueText ?? "—"
+            compactValue = first?.circularValue ?? "—"
+            compactUnit = first?.circularUnit
             detail = first?.name ?? ""
             distance = first?.distanceText
         case .needsLocation:
@@ -35,14 +40,6 @@ struct ComplicationSummary: Equatable {
             detail = WatchText.string("watch.short.offline")
             distance = nil
         }
-    }
-
-    /// The value without its currency or unit, for the small round face: "1,459 €" and "€1.459"
-    /// become the number alone. Only the ends are trimmed, so any locale's separators stay.
-    var compactValue: String {
-        guard let first = value.firstIndex(where: \.isNumber),
-              let last = value.lastIndex(where: \.isNumber) else { return value }
-        return String(value[first...last])
     }
 }
 
@@ -65,6 +62,9 @@ struct ComplicationView: View {
                             .font(.system(.body, design: .rounded).weight(.semibold))
                             .minimumScaleFactor(0.5)
                             .lineLimit(1)
+                        if let unit = summary.compactUnit {
+                            Text(unit).font(.system(size: 9, weight: .semibold))
+                        }
                     }
                     .padding(4)
                 }

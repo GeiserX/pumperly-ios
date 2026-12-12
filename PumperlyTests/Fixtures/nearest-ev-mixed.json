@@ -1,0 +1,30 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [1, 2] },
+      "properties": {
+        "id": "a", "externalId": "A", "country": "ES", "city": "City", "name": "Station A",
+        "fuelType": "EV", "currency": "EUR", "distanceKm": 0.4, "powerKw": 150, "price": 0.59,
+        "evFees": { "sessionFee": 1.5, "perMinute": 0.06, "afterMin": 30 }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [1, 2.01] },
+      "properties": {
+        "id": "b", "externalId": "B", "country": "ES", "city": "City", "name": "Station B",
+        "fuelType": "EV", "currency": "EUR", "distanceKm": 1.1, "powerKw": 50
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [1, 2.02] },
+      "properties": {
+        "id": "c", "externalId": "C", "country": "ES", "city": "City", "name": "Station C",
+        "fuelType": "EV", "currency": "EUR", "distanceKm": 2.2, "price": 0.39
+      }
+    }
+  ]
+}

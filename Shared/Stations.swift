@@ -1,5 +1,18 @@
 import Foundation
 
+/// Additional charges in the same currency as the per-kWh price.
+struct EVFees: Codable, Equatable, Sendable {
+    struct SessionRule: Codable, Equatable, Sendable {
+        let fee: Double
+    }
+
+    /// The maximum when the fee varies by time or other conditions.
+    let sessionFee: Double?
+    let sessionFeeRules: [SessionRule]?
+    let perMinute: Double?
+    let afterMin: Int?
+}
+
 /// One station from `GET /api/stations/nearest` (a GeoJSON feature, flattened).
 struct Station: Codable, Equatable, Sendable {
     let id: String
@@ -14,6 +27,7 @@ struct Station: Codable, Equatable, Sendable {
     let currency: String
     let distanceKm: Double
     let powerKw: Double?
+    var evFees: EVFees? = nil
 }
 
 private struct FeatureCollection: Decodable {
@@ -30,6 +44,7 @@ private struct FeatureCollection: Decodable {
             let currency: String
             let distanceKm: Double
             let powerKw: Double?
+            let evFees: EVFees?
         }
         let geometry: Geometry
         let properties: Properties
@@ -69,7 +84,8 @@ enum StationsAPI {
             let p = feature.properties
             return Station(id: p.id, externalId: p.externalId, country: p.country, name: p.name,
                            brand: p.brand, city: p.city, latitude: coords[1], longitude: coords[0],
-                           price: p.price, currency: p.currency, distanceKm: p.distanceKm, powerKw: p.powerKw)
+                           price: p.price, currency: p.currency, distanceKm: p.distanceKm, powerKw: p.powerKw,
+                           evFees: p.evFees)
         }
     }
 

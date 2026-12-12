@@ -39,6 +39,13 @@ final class TimelineMappingTests: XCTestCase {
         XCTAssertTrue(rows.allSatisfy { $0.url.absoluteString.hasSuffix("&fuel=EV") })
     }
 
+    func testEVPricesDoNotChangeNearestFirstOrder() throws {
+        let stations = try StationsAPI.decode(Fixture.data("nearest-ev-mixed"))
+        let rows = TimelineMapping.rows(from: Array(stations.reversed()), fuel: .ev, locale: english)
+        XCTAssertEqual(rows.map(\.id), ["a", "b", "c"])
+        XCTAssertEqual(rows.map(\.valueText), ["150 kW · €0.590/kWh", "50 kW", "€0.390/kWh"])
+    }
+
     func testAtMostThreeRows() {
         let stations = (0..<10).map { station(id: "\($0)", price: 1.5 + Double($0) / 100, distance: 1) }
         XCTAssertEqual(TimelineMapping.rows(from: stations, fuel: .b7, locale: english).count, 3)

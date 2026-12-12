@@ -65,11 +65,11 @@ private struct SmallStationView: View {
         VStack(alignment: .leading, spacing: 4) {
             HeaderView(fuel: fuel)
             Spacer(minLength: 0)
-            Text(row.valueText ?? "—")
+            Text(row.stackedValueText ?? "—")
                 .font(.system(.title, design: .rounded).weight(.bold))
                 .foregroundStyle(Color("BrandGreen"))
                 .minimumScaleFactor(0.6)
-                .lineLimit(1)
+                .lineLimit(2)
             Text(row.name)
                 .font(.footnote.weight(.semibold))
                 .lineLimit(2)
@@ -102,8 +102,11 @@ private struct MediumStationsView: View {
                             Text(row.distanceText).font(.caption2).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 8)
-                        Text(row.valueText ?? "—")
+                        Text(row.stackedValueText ?? "—")
                             .font(.system(.callout, design: .rounded).weight(.bold))
+                            .multilineTextAlignment(.trailing)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.7)
                             .foregroundStyle(index == 0 ? Color("BrandGreen") : Color.primary)
                     }
                 }

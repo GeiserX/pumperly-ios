@@ -89,6 +89,13 @@ final class AccessoryViewsTests: XCTestCase {
         XCTAssertEqual(AccessoryText.circularUnit(entry: charger), "kW")
     }
 
+    func testCircularEVPriceIsSeparateFromPower() throws {
+        let stations = try StationsAPI.decode(Fixture.data("nearest-ev-mixed"))
+        let sample = entry(.ev, .success(stations), locale: english)
+        XCTAssertEqual(AccessoryText.circularValue(entry: sample), "0.590")
+        XCTAssertEqual(AccessoryText.circularUnit(entry: sample), "EUR/kWh")
+    }
+
     func testCircularValueIsADashWhenThereIsNone() {
         let noPower = entry(.ev, .success([station(id: "c", name: "Telpark", price: nil, distance: 1)]), locale: english)
         XCTAssertEqual(AccessoryText.circularValue(entry: noPower), "—")

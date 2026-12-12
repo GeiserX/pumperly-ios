@@ -2,14 +2,48 @@ import Foundation
 import SwiftUI
 import WidgetKit
 
-/// One line of the widget: a station with its price (or charger power) and the page it opens.
+/// Keep power and price separate for speech and the single-value circular widgets.
 struct StationRow: Equatable, Identifiable, Sendable {
+    struct Charging: Equatable, Sendable {
+        let power: String?
+        let currency: String
+        let sessionFee: String?
+        let variableSessionFee: Bool
+        let perMinute: String?
+        let afterMin: Int?
+    }
+
     let id: String
     let name: String
     let distanceText: String
-    /// Price for priced fuels, charger power for EV, nil when the API gave neither.
-    let valueText: String?
+    let priceText: String?
+    let charging: Charging?
     let url: URL
+
+    var valueText: String? {
+        guard let charging else { return priceText }
+        let parts = [charging.power, priceText.map { "\($0)/kWh" }].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// Narrow layouts can place the tariff on its own line.
+    var stackedValueText: String? {
+        guard let power = charging?.power, let priceText else { return valueText }
+        return "\(power)\n\(priceText)/kWh"
+    }
+
+    var circularValue: String? {
+        guard let text = priceText ?? charging?.power,
+              let first = text.firstIndex(where: \.isNumber),
+              let last = text.lastIndex(where: \.isNumber) else { return nil }
+        return String(text[first...last])
+    }
+
+    var circularUnit: String? {
+        guard let charging else { return nil }
+        if priceText != nil { return "\(charging.currency)/kWh" }
+        return charging.power == nil ? nil : "kW"
+    }
 }
 
 struct CheapestNearbyEntry: TimelineEntry, Equatable {
@@ -38,20 +72,32 @@ enum TimelineMapping {
     static let retryInterval: TimeInterval = 15 * 60
 
     /// Priced fuels: cheapest first, ties broken by distance, stations without a price dropped.
-    /// EV: nearest first, since the API returns no charging price.
+    /// EV: nearest first, with optional power and per-kWh price.
     static func rows(from stations: [Station], fuel: FuelType, locale: Locale = .current,
                      limit: Int = maxRows) -> [StationRow] {
         topStations(from: stations, fuel: fuel, limit: limit).map { row(for: $0, fuel: fuel, locale: locale) }
     }
 
     static func row(for station: Station, fuel: FuelType, locale: Locale = .current) -> StationRow {
-        StationRow(
+        func formatFee(_ amount: Double) -> String {
+            amount.formatted(.currency(code: station.currency).precision(.fractionLength(2...6)).locale(locale))
+        }
+        let fees = station.evFees
+        let rules = fees?.sessionFeeRules ?? []
+        let sessionFee = fees?.sessionFee ?? rules.map(\.fee).max()
+        return StationRow(
             id: station.id,
             name: displayName(station),
             distanceText: formatDistance(station.distanceKm, locale: locale),
-            valueText: fuel.hasPrice
-                ? station.price.map { formatPrice($0, currency: station.currency, locale: locale) }
-                : station.powerKw.map { formatPower($0, locale: locale) },
+            priceText: station.price.map { formatPrice($0, currency: station.currency, locale: locale) },
+            charging: fuel == .ev ? StationRow.Charging(
+                power: station.powerKw.map { formatPower($0, locale: locale) },
+                currency: station.currency,
+                sessionFee: sessionFee.map(formatFee),
+                variableSessionFee: !rules.isEmpty,
+                perMinute: fees?.perMinute.map(formatFee),
+                afterMin: fees?.afterMin
+            ) : nil,
             url: StationsAPI.pageURL(for: station, fuel: fuel)
         )
     }
