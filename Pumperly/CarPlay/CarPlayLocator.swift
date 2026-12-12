@@ -16,7 +16,7 @@ final class CarPlayLocator: NSObject, CLLocationManagerDelegate {
         case .authorizedWhenInUse, .authorizedAlways: break
         default: return .denied
         }
-        if let fix = Self.recent(manager.location) { return fix }
+        if let fix = Self.recent(manager.location, accuracyAuthorization: manager.accuracyAuthorization) { return fix }
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
         return await withCheckedContinuation { continuation in
@@ -24,14 +24,17 @@ final class CarPlayLocator: NSObject, CLLocationManagerDelegate {
             manager.requestLocation()
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
-                self?.finish(Self.recent(self?.manager.location) ?? .unavailable)
+                guard let self else { return }
+                self.finish(Self.recent(self.manager.location, accuracyAuthorization: self.manager.accuracyAuthorization)
+                            ?? .unavailable)
             }
         }
     }
 
     /// Stations "near me" need a fix from the last 15 minutes; an older cached fix is ignored.
-    nonisolated static func recent(_ location: CLLocation?, now: Date = Date()) -> CarPlayMapping.LocationOutcome? {
-        guard let location, location.isUsableForNearby(now: now) else { return nil }
+    nonisolated static func recent(_ location: CLLocation?, accuracyAuthorization: CLAccuracyAuthorization,
+                                   now: Date = Date()) -> CarPlayMapping.LocationOutcome? {
+        guard let location, location.isUsableForNearby(now: now, accuracyAuthorization: accuracyAuthorization) else { return nil }
         return .coordinate(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude)
     }
 
@@ -42,7 +45,7 @@ final class CarPlayLocator: NSObject, CLLocationManagerDelegate {
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         // A stale cached fix can arrive first; keep waiting for a recent one until the timeout.
-        guard let outcome = Self.recent(locations.last) else { return }
+        guard let outcome = Self.recent(locations.last, accuracyAuthorization: manager.accuracyAuthorization) else { return }
         MainActor.assumeIsolated { finish(outcome) }
     }
 

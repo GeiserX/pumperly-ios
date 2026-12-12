@@ -13,3 +13,6 @@
 "carplay.empty.message" = "No hay gasolineras con este combustible a menos de %@ km.";
 "carplay.offline.title" = "Precios no disponibles";
 "carplay.offline.message" = "Comprueba la conexión de tu iPhone y vuelve a intentarlo.";
+"carplay.lastKnownArea.title" = "Última zona conocida · %@";
+"carplay.locationUnavailable.title" = "Ubicación no disponible";
+"carplay.locationUnavailable.message" = "Vuelve a intentarlo cuando tu iPhone pueda determinar tu ubicación.";

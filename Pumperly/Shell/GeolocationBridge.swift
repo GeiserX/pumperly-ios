@@ -20,6 +20,7 @@ final class GeolocationBridge: NSObject, WKScriptMessageHandler, CLLocationManag
         var maximumAge: Double
         var timeout: Double?
         var timerArmed = false
+        var retriesRemaining = 10
     }
     private var oneShotIDs: [Int: OneShot] = [:]
     private var watchIDs: Set<Int> = []
@@ -183,7 +184,7 @@ final class GeolocationBridge: NSObject, WKScriptMessageHandler, CLLocationManag
 
     /// True when a fix is valid and no older than the page's maximumAge (milliseconds).
     nonisolated static func cachedFixUsable(location: CLLocation, maximumAgeMs: Double, now: Date) -> Bool {
-        guard maximumAgeMs > 0, location.isUsableForNearby(now: now) else { return false }
+        guard maximumAgeMs > 0, location.isRecentAndValid(now: now) else { return false }
         return now.timeIntervalSince(location.timestamp) * 1000 <= maximumAgeMs
     }
 
@@ -192,11 +193,17 @@ final class GeolocationBridge: NSObject, WKScriptMessageHandler, CLLocationManag
     private func retryPendingRequests() {
         retryTask?.cancel()
         guard watchIDs.isEmpty, !oneShotIDs.isEmpty else { return }
+        // A page may omit its timeout. Stop even if Core Location keeps returning stale fixes.
+        let exhausted = oneShotIDs.filter { $0.value.retriesRemaining == 0 }.map(\.key)
+        for id in exhausted { oneShotIDs[id] = nil }
+        reject(exhausted, code: 2, message: "Position unavailable")
+        guard !oneShotIDs.isEmpty else { return }
         let pending = Set(oneShotIDs.keys)
         retryTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             guard !Task.isCancelled, let self, self.watchIDs.isEmpty,
                   !pending.isDisjoint(with: self.oneShotIDs.keys) else { return }
+            for id in pending { self.oneShotIDs[id]?.retriesRemaining -= 1 }
             self.manager.requestLocation()
         }
     }
@@ -206,7 +213,7 @@ final class GeolocationBridge: NSObject, WKScriptMessageHandler, CLLocationManag
         guard OneShotLocator.isAllowed(manager.authorizationStatus) else { return }
         defer { retryPendingRequests() }
         let now = Date()
-        guard location.isUsableForNearby(now: now) else { return }
+        guard location.isRecentAndValid(now: now) else { return }
         let ids = oneShotIDs.filter { _, request in
             // With maximumAge zero only a measurement taken since the request can answer it.
             if request.maximumAge == 0 { return location.timestamp >= request.requestedAt }

@@ -13,3 +13,6 @@
 "carplay.empty.message" = "No stations with this fuel within %@ km.";
 "carplay.offline.title" = "Prices unavailable";
 "carplay.offline.message" = "Check your iPhone's connection and try again.";
+"carplay.lastKnownArea.title" = "Last known area · %@";
+"carplay.locationUnavailable.title" = "Location unavailable";
+"carplay.locationUnavailable.message" = "Try again when your iPhone has a location fix.";
