@@ -16,7 +16,7 @@ final class ShellModel: NSObject, ObservableObject {
     private let geolocation = GeolocationBridge()
     private let settings: SharedSettings
     private let fuelBridge: FuelBridge
-    private let notifyWatch: (FuelType) -> Void
+    private let notifyWatch: @MainActor (FuelType) -> Void
     /// The shell's own load of a start page on a fuel, until it commits. Only a committed page has
     /// stored that fuel, so only then is it the page's fuel.
     private(set) var fuelNavigation: WKNavigation?
@@ -34,7 +34,7 @@ final class ShellModel: NSObject, ObservableObject {
     #endif
 
     init(settings: SharedSettings = SharedSettings(),
-         notifyWatch: @escaping (FuelType) -> Void = { WatchSync.shared.send(fuel: $0) }) {
+         notifyWatch: @escaping @MainActor (FuelType) -> Void = { WatchSync.shared.send(fuel: $0) }) {
         self.settings = settings
         self.notifyWatch = notifyWatch
         fuelBridge = FuelBridge(settings: settings)
