@@ -24,7 +24,7 @@ xcodebuild test -project Pumperly.xcodeproj -scheme Pumperly \
   -destination "platform=iOS Simulator,id=$(scripts/pick-simulator.sh)" -parallel-testing-enabled NO
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same on `macos-latest` for every pull request and push to main, then builds the Release configuration unsigned. `release.yml` uploads to TestFlight on a `v*` tag; its secrets are listed in the README.
+CI (`.github/workflows/ci.yml`) runs the same on the `xcode-27` runner (Xcode 27.2, pinned with `DEVELOPER_DIR`) for every pull request and push to main, then builds the Release configuration unsigned. `release.yml` uploads to TestFlight on a `v*` tag; its secrets are listed in the README.
 
 ## Architecture
 
