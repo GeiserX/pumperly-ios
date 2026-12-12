@@ -11,12 +11,26 @@ final class StationsDecodingTests: XCTestCase {
         XCTAssertEqual(first.name, "Blanca Madrid")
         XCTAssertEqual(first.brand, "Blanca")
         XCTAssertEqual(first.price, 1.969)
+        XCTAssertNil(first.priceEur)
         XCTAssertEqual(first.currency, "EUR")
         XCTAssertEqual(first.distanceKm, 1.308, accuracy: 0.0001)
         // GeoJSON order is [longitude, latitude].
         XCTAssertEqual(first.latitude, 40.405278, accuracy: 0.000001)
         XCTAssertEqual(first.longitude, -3.703139, accuracy: 0.000001)
         XCTAssertNil(first.powerKw)
+    }
+
+    func testDecodesEuroPriceAlongsideLocalPrice() throws {
+        let data = Data("""
+        {"features":[{"geometry":{"coordinates":[1,2]},"properties":{
+            "id":"A","externalId":"A","country":"CH","name":"Station A","city":"Town",
+            "price":1.75,"priceEur":1.90,"currency":"CHF","distanceKm":1
+        }}]}
+        """.utf8)
+        let station = try XCTUnwrap(StationsAPI.decode(data).first)
+        XCTAssertEqual(station.priceEur, 1.90)
+        XCTAssertEqual(station.price, 1.75)
+        XCTAssertEqual(station.currency, "CHF")
     }
 
     func testDecodesLiveEVResponseWithoutPrices() throws {
@@ -37,7 +51,14 @@ final class StationsDecodingTests: XCTestCase {
         XCTAssertEqual(components.host, "pumperly.com")
         XCTAssertEqual(components.path, "/api/stations/nearest")
         let query = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).map { ($0.name, $0.value ?? "") })
-        XCTAssertEqual(query, ["lat": "40.417", "lon": "-3.704", "radius_km": "10", "fuel": "E5", "limit": "50"])
+        XCTAssertEqual(query, ["lat": "40.417", "lon": "-3.704", "radius_km": "10", "fuel": "E5",
+                               "limit": "50", "sort": "price"])
+    }
+
+    func testEVRequestKeepsDistanceOrder() throws {
+        let url = StationsAPI.nearestURL(latitude: 1, longitude: 2, fuel: .ev)
+        let components = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        XCTAssertNil(components.queryItems?.first { $0.name == "sort" })
     }
 
     func testStationPageUsesTheSiteShareFormat() throws {
