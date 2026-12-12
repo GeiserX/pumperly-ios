@@ -6,7 +6,7 @@ With your permission, Pumperly uses your location to find fuel and EV charging s
 
 Each feature below sends your position and a fuel code to Pumperly’s station service. EV charging has its own code. The app rounds latitude and longitude to three decimal places (about 110 m) before sending them. Each request includes the app version. It carries no user or device ID. The service may log the fuel code and the position rounded to two decimal places (about 1 km). These logs hold no user or device ID.
 
-- **iPhone app.** When the map gets a position, the app can also fetch nearby stations for offline use. This works even without a widget. While the map keeps getting positions, the app can fetch again after 15 minutes or after you move 1 km. It waits at least a minute between these requests.
+- **iPhone app.** When the map gets a position, the app can also fetch nearby stations for offline use. This works even without a widget. For the same fuel, the app can fetch again after 15 minutes or after you move 1 km. It waits at least a minute between these requests. If you change fuel, the app can fetch again as soon as the map gets another position.
 - **iPhone widgets.** The “Cheapest nearby” widgets on the Home Screen and Lock Screen look up prices when they refresh.
 - **Siri, Shortcuts and Spotlight.** A nearby search uses the fuel you ask for or your saved choice. It can run without opening the map.
 - **CarPlay.** Where available, CarPlay uses your iPhone to look up stations for the car display.

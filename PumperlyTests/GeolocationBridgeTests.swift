@@ -145,6 +145,64 @@ final class GeolocationBridgeTests: XCTestCase {
     }
 
     @MainActor
+    func testOfflineStationsRequireMatchingFuelAndProximityWhenKnown() throws {
+        let (settings, cache) = try isolatedStorage()
+        let manager = FakeLocationManager()
+        manager.status = .authorizedWhenInUse
+        let now = Date()
+        try cache.save(.init(savedAt: now, fuel: .b7, latitude: 40, longitude: -3,
+                             stations: TimelineMapping.sampleStations))
+        @MainActor func load() -> StationCache.Snapshot? {
+            OfflineStations.load(fuel: settings.fuel, manager: manager, settings: settings, cache: cache)
+        }
+
+        settings.fuel = .e5
+        XCTAssertNil(load())
+        settings.fuel = .b7
+        XCTAssertNotNil(load(), "No known position")
+        settings.saveLocation(latitude: 41, longitude: -3, at: now)
+        XCTAssertNil(load(), "Distant saved position")
+        manager.cachedFix = CLLocation(latitude: 40, longitude: -3)
+        XCTAssertNotNil(load(), "Current fix takes precedence")
+        settings.saveLocation(latitude: 40, longitude: -3, at: now)
+        manager.cachedFix = CLLocation(latitude: 41, longitude: -3)
+        XCTAssertNil(load(), "Distant current fix")
+        manager.cachedFix = nil
+        XCTAssertNotNil(load(), "Nearby saved position")
+        manager.status = .denied
+        XCTAssertNil(load(), "Permission was revoked")
+    }
+
+    @MainActor
+    func testFuelSwitchReplacesPendingPrefetchAtSamePosition() async throws {
+        let (settings, cache) = try isolatedStorage()
+        let manager = FakeLocationManager()
+        manager.status = .authorizedWhenInUse
+        let fix = CLLocation(latitude: 40, longitude: -3)
+        var response: CheckedContinuation<[Station], Never>?
+        let prefetcher = NearbyPrefetcher(settings: settings, cache: { cache }) { _, _, fuel in
+            if fuel == .b7 { return await withCheckedContinuation { response = $0 } }
+            return []
+        }
+
+        settings.fuel = .b7
+        prefetcher.positionDelivered(fix, manager: manager)
+        let first = try XCTUnwrap(prefetcher.inFlight)
+        guard try await waitFor("B7 fetch", { response != nil }) else { return }
+        let pending = try XCTUnwrap(response)
+        settings.fuel = .e5
+        prefetcher.positionDelivered(fix, manager: manager)
+        XCTAssertTrue(first.isCancelled)
+        // Release the old response last, even if the fetch ignored cancellation.
+        if let replacement = prefetcher.inFlight, replacement != first {
+            await replacement.value
+        }
+        pending.resume(returning: [])
+        await first.value
+        XCTAssertEqual(cache.load()?.fuel, .e5)
+    }
+
+    @MainActor
     func testRevocationDuringPrefetchClearsPositionAndDiscardsLateResults() async throws {
         let (settings, cache) = try isolatedStorage()
 
