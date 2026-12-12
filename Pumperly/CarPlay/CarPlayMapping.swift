@@ -18,9 +18,11 @@ enum CarPlayMapping {
     }
 
     enum State: Equatable {
-        case stations([Place])
-        /// No position: location is not allowed, or no fix came and none was saved recently.
+        case stations([Place], isLastKnownArea: Bool = false)
+        /// Location is not allowed.
         case needsLocation
+        case locationUnavailable
+        case emptyLastKnownArea
         /// Nothing sells this fuel within the radius.
         case empty
         /// Network or server failure.
@@ -70,22 +72,25 @@ enum CarPlayMapping {
     }
 
     /// `nil` result means there was no position to ask with.
-    static func state(fuel: FuelType, result: Result<[Station], Error>?, locale: Locale = .current) -> State {
+    static func state(fuel: FuelType, result: Result<[Station], Error>?,
+                      isLastKnownArea: Bool = false, locale: Locale = .current) -> State {
         switch result {
         case .none: return .needsLocation
         case .failure: return .offline
         case .success(let stations):
             let places = places(from: stations, fuel: fuel, locale: locale)
-            return places.isEmpty ? .empty : .stations(places)
+            if places.isEmpty { return isLastKnownArea ? .emptyLastKnownArea : .empty }
+            return .stations(places, isLastKnownArea: isLastKnownArea)
         }
     }
 
+    typealias Position = (latitude: Double, longitude: Double, isLastKnownArea: Bool)
+
     /// A live fix first; the position the app saved stands in only when location is allowed
     /// but no fix came in time, as in the widget. Without permission no position is used.
-    static func position(for outcome: LocationOutcome,
-                         saved: (latitude: Double, longitude: Double)?) -> (latitude: Double, longitude: Double)? {
+    static func position(for outcome: LocationOutcome, saved: Position?) -> Position? {
         switch outcome {
-        case .coordinate(let latitude, let longitude): return (latitude, longitude)
+        case .coordinate(let latitude, let longitude): return (latitude, longitude, false)
         case .unavailable: return saved
         case .denied: return nil
         }
@@ -95,8 +100,8 @@ enum CarPlayMapping {
     static func informationActions(for state: State) -> [InformationAction] {
         switch state {
         case .stations: return []
-        case .empty: return [.retry, .changeFuel]
-        case .needsLocation, .offline: return [.retry]
+        case .empty, .emptyLastKnownArea: return [.retry, .changeFuel]
+        case .needsLocation, .locationUnavailable, .offline: return [.retry]
         }
     }
 
@@ -130,8 +135,8 @@ enum CarPlayMapping {
     }
 
     /// "Cheapest nearby · Diesel".
-    static func title(for fuel: FuelType) -> String {
-        String(format: text("carplay.title"), fuel.label)
+    static func title(for fuel: FuelType, isLastKnownArea: Bool = false) -> String {
+        String(format: text(isLastKnownArea ? "carplay.lastKnownArea.title" : "carplay.title"), fuel.label)
     }
 
     /// The search radius as the request sends it, so the text follows `StationsAPI.radiusKm`.
@@ -143,6 +148,11 @@ enum CarPlayMapping {
         switch state {
         case .stations: return nil
         case .needsLocation: return (text("carplay.needsLocation.title"), text("carplay.needsLocation.message"))
+        case .locationUnavailable:
+            return (text("carplay.locationUnavailable.title"), text("carplay.locationUnavailable.message"))
+        case .emptyLastKnownArea:
+            return (NSLocalizedString("location.lastKnownArea", comment: ""),
+                    NSLocalizedString("location.lastKnownArea.empty", comment: ""))
         case .empty: return (text("carplay.empty.title"), String(format: text("carplay.empty.message"), radiusText))
         case .offline: return (text("carplay.offline.title"), text("carplay.offline.message"))
         }

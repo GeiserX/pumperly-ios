@@ -63,7 +63,7 @@ private struct HeaderView: View {
 private struct SmallStationView: View {
     let fuel: FuelType
     let row: StationRow
-    let isLastKnownArea
+    let isLastKnownArea: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -88,7 +88,7 @@ private struct SmallStationView: View {
 private struct MediumStationsView: View {
     let fuel: FuelType
     let rows: [StationRow]
-    let isLastKnownArea
+    let isLastKnownArea: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {

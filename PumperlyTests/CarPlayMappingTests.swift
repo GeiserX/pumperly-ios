@@ -60,7 +60,7 @@ final class CarPlayMappingTests: XCTestCase {
         // Only unpriced stations for a priced fuel: nothing to show.
         XCTAssertEqual(CarPlayMapping.state(fuel: .b7, result: .success([station(id: "a", price: nil, distance: 1)])),
                        .empty)
-        guard case .stations(let places) = CarPlayMapping.state(
+        guard case .stations(let places, false) = CarPlayMapping.state(
             fuel: .b7, result: .success([station(id: "a", price: 1.5, distance: 1)]), locale: english)
         else { return XCTFail("expected stations") }
         XCTAssertEqual(places.map(\.id), ["a"])
@@ -68,7 +68,7 @@ final class CarPlayMappingTests: XCTestCase {
 
     func testEveryStateButStationsHasAMessage() {
         XCTAssertNil(CarPlayMapping.message(for: .stations([])))
-        for state in [CarPlayMapping.State.needsLocation, .empty, .offline] {
+        for state in [CarPlayMapping.State.needsLocation, .empty, .offline, .emptyLastKnownArea, .locationUnavailable] {
             let message = CarPlayMapping.message(for: state)
             XCTAssertNotNil(message, "\(state)")
             XCTAssertFalse(message?.title.hasPrefix("carplay.") ?? true, "\(state)")
@@ -77,13 +77,29 @@ final class CarPlayMappingTests: XCTestCase {
     }
 
     func testPositionUsesSavedLocationOnlyWhenAllowedButNoFix() {
-        let saved = (latitude: 40.4, longitude: -3.7)
+        let saved = (latitude: 40.4, longitude: -3.7, isLastKnownArea: true)
         let live = CarPlayMapping.position(for: .coordinate(latitude: 41, longitude: 2), saved: saved)
+        XCTAssertEqual(live?.isLastKnownArea, false)
+        XCTAssertEqual(CarPlayMapping.position(for: .unavailable, saved: saved)?.isLastKnownArea, true)
         XCTAssertEqual(live?.latitude, 41)
         XCTAssertEqual(live?.longitude, 2)
         XCTAssertEqual(CarPlayMapping.position(for: .unavailable, saved: saved)?.latitude, 40.4)
         XCTAssertNil(CarPlayMapping.position(for: .unavailable, saved: nil))
         XCTAssertNil(CarPlayMapping.position(for: .denied, saved: saved))
+    }
+
+    func testLastKnownAreaLabelsStationsAndEmptyResults() {
+        let state = CarPlayMapping.state(fuel: .b7, result: .success([station(id: "a")]), isLastKnownArea: true)
+        guard case .stations(let places, true) = state else { return XCTFail("expected last known area") }
+        XCTAssertEqual(places.first?.id, "a")
+        let title = CarPlayMapping.title(for: .b7, isLastKnownArea: true)
+        XCTAssertTrue(title.contains(NSLocalizedString("location.lastKnownArea", comment: "")))
+        XCTAssertTrue(title.contains(FuelType.b7.label))
+        let empty = CarPlayMapping.state(fuel: .b7, result: .success([]), isLastKnownArea: true)
+        XCTAssertEqual(empty, .emptyLastKnownArea)
+        XCTAssertEqual(CarPlayMapping.message(for: empty)?.message,
+                       NSLocalizedString("location.lastKnownArea.empty", comment: ""))
+        XCTAssertEqual(CarPlayMapping.informationActions(for: empty), [.retry, .changeFuel])
     }
 
     func testInformationActions() {
@@ -151,7 +167,8 @@ final class CarPlayMappingTests: XCTestCase {
         let used = ["carplay.title", "carplay.loading", "carplay.directions", "carplay.fuel", "carplay.fuel.title",
                     "carplay.selected", "carplay.retry", "carplay.changeFuel", "carplay.needsLocation.title",
                     "carplay.needsLocation.message", "carplay.empty.title", "carplay.empty.message",
-                    "carplay.offline.title", "carplay.offline.message"]
+                    "carplay.offline.title", "carplay.offline.message", "carplay.lastKnownArea.title",
+                    "carplay.locationUnavailable.title", "carplay.locationUnavailable.message"]
         XCTAssertEqual(english, Set(used))
     }
 
@@ -182,7 +199,7 @@ final class CarPlayMappingTests: XCTestCase {
     @MainActor
     func testEveryInformationScreenKeepsTheFuelButton() throws {
         var screens: [CPInformationTemplate] = [CarPlayTemplates.loading(fuel: .b7) {}]
-        for state in [CarPlayMapping.State.needsLocation, .empty, .offline] {
+        for state in [CarPlayMapping.State.needsLocation, .empty, .offline, .emptyLastKnownArea, .locationUnavailable] {
             screens.append(try XCTUnwrap(CarPlayTemplates.information(for: state, retry: {}, changeFuel: {}), "\(state)"))
         }
         for screen in screens {

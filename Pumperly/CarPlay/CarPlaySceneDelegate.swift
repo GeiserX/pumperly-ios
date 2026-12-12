@@ -95,25 +95,25 @@ final class CarPlayController {
         }
     }
 
-    /// Same source of position as the widget: a live fix, else the app's recent saved position.
+    /// Same source of position as the widget: a live fix, else the app's saved area.
     private static func load(fuel: FuelType) async -> CarPlayMapping.State {
         let settings = SharedSettings()
         let outcome = await CarPlayLocator.locate()
-        guard let position = CarPlayMapping.position(for: outcome, saved: settings.lastLocation()) else {
-            return CarPlayMapping.state(fuel: fuel, result: nil)
+        guard let position = CarPlayMapping.position(for: outcome, saved: settings.savedLocation()) else {
+            return outcome == .denied ? .needsLocation : .locationUnavailable
         }
         do {
             let stations = try await StationsAPI.fetchNearest(latitude: position.latitude,
                                                               longitude: position.longitude, fuel: fuel)
-            return CarPlayMapping.state(fuel: fuel, result: .success(stations))
+            return CarPlayMapping.state(fuel: fuel, result: .success(stations),
+                                        isLastKnownArea: position.isLastKnownArea)
         } catch {
             return CarPlayMapping.state(fuel: fuel, result: .failure(error))
         }
     }
 
     private func render(_ state: CarPlayMapping.State, fuel: FuelType) {
-        let title = CarPlayMapping.title(for: fuel)
-        guard case .stations(let places) = state else {
+        guard case .stations(let places, let isLastKnownArea) = state else {
             guard let template = CarPlayTemplates.information(
                 for: state, retry: { [weak self] in self?.reload() },
                 changeFuel: { [weak self] in self?.showFuelPicker() }) else { return }
@@ -122,6 +122,7 @@ final class CarPlayController {
             return
         }
 
+        let title = CarPlayMapping.title(for: fuel, isLastKnownArea: isLastKnownArea)
         if pointsUnavailable {
             let list = CarPlayTemplates.list(title: title, places: places) { [weak self] in self?.openDirections($0) }
             list.trailingNavigationBarButtons = [fuelButton()]
