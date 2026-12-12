@@ -214,7 +214,11 @@ final class GeolocationBridge: NSObject, WKScriptMessageHandler, CLLocationManag
         defer { retryPendingRequests() }
         let now = Date()
         guard location.isRecentAndValid(now: now) else { return }
+        // With Precise Location off, Core Location can repeat the same fix for several minutes.
+        // Waiting for a newer measurement would time out even with a valid approximate position.
+        let reducedAccuracy = manager.accuracyAuthorization == .reducedAccuracy
         let ids = oneShotIDs.filter { _, request in
+            if reducedAccuracy { return true }
             // With maximumAge zero only a measurement taken since the request can answer it.
             if request.maximumAge == 0 { return location.timestamp >= request.requestedAt }
             return Self.cachedFixUsable(location: location, maximumAgeMs: request.maximumAge, now: now)

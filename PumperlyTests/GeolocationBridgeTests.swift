@@ -17,6 +17,8 @@ final class GeolocationBridgeTests: XCTestCase {
     /// Stands in for CoreLocation: a chosen permission state, no fixes, and a log of the calls.
     private final class FakeLocationManager: CLLocationManager {
         var status: CLAuthorizationStatus = .notDetermined
+        var accuracy: CLAccuracyAuthorization = .fullAccuracy
+        override var accuracyAuthorization: CLAccuracyAuthorization { accuracy }
         var calls: [String] = []
         override var authorizationStatus: CLAuthorizationStatus { status }
         override var location: CLLocation? { nil }
@@ -401,6 +403,32 @@ final class GeolocationBridgeTests: XCTestCase {
         send(8, accuracy: 5_000, age: 0)
         guard let watched = try await waitForResult(webView) else { return }
         XCTAssertEqual(watched as? String, "500,5000")
+    }
+
+    @MainActor
+    func testReducedAccuracyAnswersPendingOneShotsWithAFiveMinuteOldFix() async throws {
+        let manager = FakeLocationManager()
+        manager.status = .authorizedWhenInUse
+        manager.accuracy = .reducedAccuracy
+        let (settings, _) = try isolatedStorage()
+        let prefetcher = NearbyPrefetcher(settings: settings, cache: { nil })
+        let bridge = GeolocationBridge(manager: manager, prefetcher: prefetcher)
+        guard let webView = await loadPage("""
+            var values = [];
+            function record(p) {
+              values.push(p.coords.latitude);
+              if (values.length === 2) window.result = values.join(",");
+            }
+            navigator.geolocation.getCurrentPosition(record, null, {maximumAge: 60000});
+            navigator.geolocation.getCurrentPosition(record, null, {maximumAge: 0});
+            """, handler: bridge) else { return }
+        guard try await waitFor("both location requests", { manager.calls.count >= 2 }) else { return }
+        let fix = CLLocation(coordinate: CLLocationCoordinate2D(latitude: 4, longitude: -3), altitude: 0,
+                             horizontalAccuracy: 8_000, verticalAccuracy: -1,
+                             timestamp: Date().addingTimeInterval(-300))
+        bridge.locationManager(manager, didUpdateLocations: [fix])
+        guard let result = try await waitForResult(webView) else { return }
+        XCTAssertEqual(result as? String, "4,4")
     }
 
     func testCachedFixWithinMaximumAgeIsUsable() {
