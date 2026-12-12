@@ -31,7 +31,7 @@ final class CarPlayLocator: NSObject, CLLocationManagerDelegate {
 
     /// Stations "near me" need a fix from the last 15 minutes; an older cached fix is ignored.
     nonisolated static func recent(_ location: CLLocation?, now: Date = Date()) -> CarPlayMapping.LocationOutcome? {
-        guard let location, now.timeIntervalSince(location.timestamp) < 15 * 60 else { return nil }
+        guard let location, location.isUsableForNearby(now: now) else { return nil }
         return .coordinate(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude)
     }
 

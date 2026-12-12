@@ -16,7 +16,12 @@ struct CheapestNearbySnippet: View {
             .font(.caption.weight(.semibold))
 
             switch answer {
-            case .stations(let rows):
+            case .stations(let rows), .lastKnownArea(let rows):
+                if case .lastKnownArea = answer {
+                    Text(NSLocalizedString(rows.isEmpty ? "location.lastKnownArea.empty" : "location.lastKnownArea",
+                                           comment: ""))
+                        .font(.caption.weight(.semibold))
+                }
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     HStack(alignment: .firstTextBaseline) {
                         VStack(alignment: .leading, spacing: 2) {

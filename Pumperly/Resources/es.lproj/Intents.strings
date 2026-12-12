@@ -24,6 +24,8 @@
 "dialog.ev" = "Cargador más cercano: %1$@, a %2$@.";
 /* %1$@ combustible, %2$d radio de búsqueda en km. */
 "dialog.empty" = "No hay estaciones con %1$@ en %2$d km.";
+"dialog.lastKnownArea" = "En tu última zona conocida, el primer resultado para %1$@ es %2$@.";
+"dialog.lastKnownArea.empty" = "No hay estaciones con %@ en tu última zona conocida.";
 "dialog.needsLocation" = "Abre Pumperly y permite la ubicación para ver estaciones cerca de ti.";
 "dialog.locationUnavailable" = "Tu ubicación no está disponible ahora mismo. Inténtalo de nuevo en un momento.";
 "dialog.unavailable" = "Los precios no están disponibles ahora mismo. Inténtalo más tarde.";

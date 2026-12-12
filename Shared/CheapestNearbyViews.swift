@@ -18,11 +18,14 @@ struct CheapestNearbyView: View {
     private var systemBody: some View {
         Group {
             switch entry.content {
-            case .stations(let rows):
-                if family == .systemSmall, let first = rows.first {
-                    SmallStationView(fuel: entry.fuel, row: first)
+            case .stations(let rows), .lastKnownArea(let rows):
+                if rows.isEmpty, entry.isLastKnownArea {
+                    MessageView(fuel: entry.fuel, symbol: "clock.arrow.circlepath",
+                                text: NSLocalizedString("location.lastKnownArea.empty", comment: ""))
+                } else if family == .systemSmall, let first = rows.first {
+                    SmallStationView(fuel: entry.fuel, row: first, isLastKnownArea: entry.isLastKnownArea)
                 } else {
-                    MediumStationsView(fuel: entry.fuel, rows: rows)
+                    MediumStationsView(fuel: entry.fuel, rows: rows, isLastKnownArea: entry.isLastKnownArea)
                 }
             case .needsLocation:
                 MessageView(fuel: entry.fuel, symbol: "location.slash",
@@ -60,6 +63,7 @@ private struct HeaderView: View {
 private struct SmallStationView: View {
     let fuel: FuelType
     let row: StationRow
+    let isLastKnownArea
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -73,7 +77,7 @@ private struct SmallStationView: View {
             Text(row.name)
                 .font(.footnote.weight(.semibold))
                 .lineLimit(2)
-            Text(row.distanceText)
+            Text(isLastKnownArea ? NSLocalizedString("location.lastKnownArea", comment: "") : row.distanceText)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -84,11 +88,12 @@ private struct SmallStationView: View {
 private struct MediumStationsView: View {
     let fuel: FuelType
     let rows: [StationRow]
+    let isLastKnownArea
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(NSLocalizedString("widget.title", comment: ""))
+                Text(NSLocalizedString(isLastKnownArea ? "location.lastKnownArea" : "widget.title", comment: ""))
                     .font(.caption.weight(.bold))
                 Spacer()
                 // Tapping the fuel name opens the app's settings to change it.

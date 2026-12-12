@@ -130,6 +130,22 @@ final class IntentsTests: XCTestCase {
         XCTAssertEqual(nothingSent, [])
     }
 
+    func testThreeDayOldPositionNamesTheLastKnownArea() async throws {
+        let settings = SharedSettings(defaults: defaults)
+        settings.saveLocation(latitude: 40, longitude: -3, at: Date().addingTimeInterval(-3 * 86_400))
+        let (answer, _) = await lookup(.b7, location: .unavailable,
+                                       result: .success([station("1", name: "Station A", price: 1.5, km: 1)]),
+                                       settings: settings)
+        guard case .lastKnownArea(let rows) = answer else { return XCTFail("expected last known area") }
+        XCTAssertEqual(rows.first?.name, "Station A")
+        let dialog = CheapestNearbyLookup.dialog(for: answer, fuel: .b7, bundle: try englishBundle)
+        XCTAssertTrue(dialog.contains("last known area"))
+        XCTAssertFalse(dialog.contains("near you"))
+        XCTAssertTrue(dialog.contains("Station A"))
+        let (empty, _) = await lookup(.b7, location: .unavailable, result: .success([]), settings: settings)
+        XCTAssertEqual(empty, .lastKnownArea([]))
+    }
+
     func testNetworkFailureSaysPricesAreUnavailable() async throws {
         let (answer, _) = await lookup(.b7, location: .coordinate(latitude: 40.4, longitude: -3.7),
                                        result: .failure(URLError(.notConnectedToInternet)))

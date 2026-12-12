@@ -24,6 +24,8 @@
 "fuel.category.other" = "Otros";
 
 /* Widget */
+"location.lastKnownArea" = "Última zona conocida";
+"location.lastKnownArea.empty" = "No hay estaciones en tu última zona conocida.";
 "widget.title" = "Lo más barato cerca";
 "widget.description" = "Las gasolineras más baratas cerca de ti para tu combustible.";
 "widget.needsLocation" = "Abre Pumperly y permite la ubicación para ver las gasolineras cercanas.";

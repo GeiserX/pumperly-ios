@@ -10,8 +10,9 @@ struct SharedSettings {
     static let longitudeKey = "location.longitude"
     static let locationDateKey = "location.date"
 
-    /// How long a location saved by the app may stand in for a live widget fix.
-    static let lastLocationMaxAge: TimeInterval = 7 * 24 * 60 * 60
+    /// Allow two hourly widget refreshes without a fix before dropping the "near you" claim.
+    static let lastLocationMaxAge: TimeInterval = 2 * 60 * 60
+    private static let lastKnownAreaMaxAge: TimeInterval = 7 * 24 * 60 * 60
 
     let defaults: UserDefaults
 
@@ -56,11 +57,18 @@ struct SharedSettings {
 
     /// The saved position, if it is recent enough.
     func lastLocation(now: Date = Date()) -> (latitude: Double, longitude: Double)? {
+        guard let saved = savedLocation(now: now), !saved.isLastKnownArea else { return nil }
+        return (saved.latitude, saved.longitude)
+    }
+
+    /// Only callers that label older results as the last known area may use this fallback.
+    func savedLocation(now: Date = Date()) -> (latitude: Double, longitude: Double, isLastKnownArea: Bool)? {
         guard let lat = defaults.object(forKey: Self.latitudeKey) as? Double,
               let lon = defaults.object(forKey: Self.longitudeKey) as? Double,
               let stamp = defaults.object(forKey: Self.locationDateKey) as? Double
         else { return nil }
-        guard now.timeIntervalSince1970 - stamp <= Self.lastLocationMaxAge else { return nil }
-        return (lat, lon)
+        let age = now.timeIntervalSince1970 - stamp
+        guard age >= 0, age <= Self.lastKnownAreaMaxAge else { return nil }
+        return (lat, lon, age > Self.lastLocationMaxAge)
     }
 }

@@ -179,6 +179,57 @@ final class GeolocationBridgeTests: XCTestCase {
         XCTAssertTrue(handler.bodies.first?["timeout"] is NSNull)
     }
 
+    func testOneShotAndBridgeRequireRecentAccurateFixes() {
+        let now = Date()
+        func fix(_ accuracy: Double, age: TimeInterval = 0) -> CLLocation {
+            CLLocation(coordinate: CLLocationCoordinate2D(latitude: 40, longitude: -3), altitude: 0,
+                       horizontalAccuracy: accuracy, verticalAccuracy: -1, timestamp: now.addingTimeInterval(-age))
+        }
+        for location in [fix(-1), fix(101), fix(10, age: 900), fix(10, age: -60)] {
+            XCTAssertNil(OneShotLocator.recent(location, now: now))
+            XCTAssertFalse(GeolocationBridge.cachedFixUsable(location: location, maximumAgeMs: 960_000, now: now))
+        }
+        XCTAssertNotNil(OneShotLocator.recent(fix(0), now: now))
+        XCTAssertNotNil(OneShotLocator.recent(fix(100, age: 899), now: now))
+    }
+
+    @MainActor
+    func testCallbacksRespectEachRequestsAgeAndAccuracy() async throws {
+        let manager = FakeLocationManager()
+        manager.status = .authorizedWhenInUse
+        let suite = "test.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = SharedSettings(defaults: defaults)
+        let bridge = GeolocationBridge(manager: manager, settings: settings, prefetcher: NearbyPrefetcher(cache: { nil }))
+        let webView = loadPage("""
+            var values = [];
+            function record(p) {
+              values.push(p.coords.latitude);
+              if (values.length === 2) window.result = values.join(",");
+            }
+            navigator.geolocation.getCurrentPosition(record, null, {maximumAge: 60000});
+            navigator.geolocation.getCurrentPosition(record, null, {maximumAge: 0});
+            """, bridge: bridge)
+        try await waitFor(seconds: 10) { manager.calls.count >= 2 }
+        func send(_ latitude: Double, accuracy: Double, age: TimeInterval) {
+            let fix = CLLocation(coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: -3), altitude: 0,
+                                 horizontalAccuracy: accuracy, verticalAccuracy: -1,
+                                 timestamp: Date().addingTimeInterval(-age))
+            bridge.locationManager(manager, didUpdateLocations: [fix])
+        }
+        send(1, accuracy: -1, age: 0)
+        send(2, accuracy: 101, age: 0)
+        send(3, accuracy: 10, age: 120)
+        XCTAssertNil(settings.lastLocation())
+        send(4, accuracy: 10, age: 30)
+        XCTAssertEqual(settings.lastLocation()?.latitude, 4)
+        XCTAssertLessThan(defaults.double(forKey: SharedSettings.locationDateKey), Date().timeIntervalSince1970 - 25)
+        send(5, accuracy: 10, age: 0)
+        let result = try await waitForResult(webView, seconds: 10)
+        XCTAssertEqual(result as? String, "4,5")
+    }
+
     func testCachedFixWithinMaximumAgeIsUsable() {
         let now = Date()
         let fix = CLLocation(coordinate: CLLocationCoordinate2D(latitude: 40.4, longitude: -3.7), altitude: 0,

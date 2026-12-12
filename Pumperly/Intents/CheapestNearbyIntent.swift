@@ -37,6 +37,7 @@ struct CheapestNearbyIntent: AppIntent {
 enum CheapestNearbyAnswer: Equatable {
     /// Ordered and formatted by `TimelineMapping.rows`, the same as the widget.
     case stations([StationRow])
+    case lastKnownArea([StationRow])
     /// Nothing sells this fuel within the radius.
     case empty
     /// Location is not allowed: the user has to open the app and allow it.
@@ -58,18 +59,21 @@ enum CheapestNearbyLookup {
     static func run(fuel: FuelType, settings: SharedSettings, now: Date = Date(), locale: Locale = .current,
                     locate: Locate, fetch: Fetch) async -> CheapestNearbyAnswer {
         let latitude: Double, longitude: Double
+        var isLastKnownArea = false
         switch await locate() {
         case .coordinate(let lat, let lon):
             (latitude, longitude) = (lat, lon)
         case .unavailable:
-            guard let saved = settings.lastLocation(now: now) else { return .locationUnavailable }
+            guard let saved = settings.savedLocation(now: now) else { return .locationUnavailable }
             (latitude, longitude) = (saved.latitude, saved.longitude)
+            isLastKnownArea = saved.isLastKnownArea
         case .denied:
             return .needsLocation
         }
         do {
             let stations = try await fetch(latitude, longitude, fuel)
             let rows = TimelineMapping.rows(from: stations, fuel: fuel, locale: locale)
+            if isLastKnownArea { return .lastKnownArea(rows) }
             return rows.isEmpty ? .empty : .stations(rows)
         } catch {
             return .unavailable
@@ -94,6 +98,12 @@ enum CheapestNearbyLookup {
                 return String(format: text("dialog.ev.power"), first.name, power, first.distanceText)
             }
             return String(format: text("dialog.ev"), first.name, first.distanceText)
+        case .lastKnownArea(let rows):
+            guard let first = rows.first else {
+                return String(format: text("dialog.lastKnownArea.empty"), fuel.label)
+            }
+            let station = [first.name, first.valueText].compactMap { $0 }.joined(separator: ", ")
+            return String(format: text("dialog.lastKnownArea"), fuel.label, station)
         case .empty:
             return empty()
         case .needsLocation:

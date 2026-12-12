@@ -24,6 +24,8 @@
 "dialog.ev" = "Nearest charger: %1$@, %2$@ away.";
 /* %1$@ fuel, %2$d search radius in km. */
 "dialog.empty" = "No stations with %1$@ within %2$d km.";
+"dialog.lastKnownArea" = "In your last known area, the top result for %1$@ is %2$@.";
+"dialog.lastKnownArea.empty" = "No stations with %@ in your last known area.";
 "dialog.needsLocation" = "Open Pumperly and allow location to find stations near you.";
 "dialog.locationUnavailable" = "Your location is not available right now. Try again in a moment.";
 "dialog.unavailable" = "Prices are unavailable right now. Try again later.";
