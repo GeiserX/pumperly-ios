@@ -53,7 +53,7 @@ final class NearbyPrefetcher {
     func positionDelivered(_ location: CLLocation, manager: CLLocationManager, now: Date = Date()) {
         guard OneShotLocator.isAllowed(manager.authorizationStatus) else { return }
         let c = location.coordinate
-        settings.saveLocation(latitude: c.latitude, longitude: c.longitude, at: now)
+        settings.saveLocation(latitude: c.latitude, longitude: c.longitude, at: location.timestamp)
         guard inFlight == nil, let cache = cache(),
               Self.shouldFetch(latitude: c.latitude, longitude: c.longitude, now: now, last: last) else { return }
         last = Attempt(date: now, latitude: c.latitude, longitude: c.longitude)

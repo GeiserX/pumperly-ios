@@ -4,7 +4,7 @@ import CoreLocation
 @MainActor
 final class WatchLocator: NSObject, CLLocationManagerDelegate {
     enum Outcome: Equatable {
-        case coordinate(latitude: Double, longitude: Double)
+        case coordinate(latitude: Double, longitude: Double, timestamp: Date)
         /// Location is not allowed (or not asked yet, for the complications): use no position.
         case denied
         /// Allowed, but no recent fix arrived in time: a recent saved position may stand in.
@@ -54,8 +54,9 @@ final class WatchLocator: NSObject, CLLocationManagerDelegate {
 
     /// Stations "near me" need a fix from the last 15 minutes.
     nonisolated static func recent(_ location: CLLocation?, now: Date = Date()) -> Outcome? {
-        guard let location, now.timeIntervalSince(location.timestamp) < 15 * 60 else { return nil }
-        return .coordinate(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude)
+        guard let location, location.isUsableForNearby(now: now) else { return nil }
+        return .coordinate(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude,
+                           timestamp: location.timestamp)
     }
 
     private func finish(_ outcome: Outcome) {

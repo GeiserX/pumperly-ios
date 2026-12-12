@@ -49,6 +49,7 @@ struct StationRow: Equatable, Identifiable, Sendable {
 struct CheapestNearbyEntry: TimelineEntry, Equatable {
     enum Content: Equatable {
         case stations([StationRow])
+        case lastKnownArea([StationRow])
         /// No location yet: the user has to open the app and allow it.
         case needsLocation
         /// The request worked but nothing sells this fuel within the radius.
@@ -62,6 +63,23 @@ struct CheapestNearbyEntry: TimelineEntry, Equatable {
     let content: Content
     /// Set when the rows come from the offline cache: the time they were fetched.
     var asOf: Date? = nil
+
+    var isLastKnownArea: Bool {
+        if case .lastKnownArea = content { return true }
+        return false
+    }
+
+    /// Keep the location warning independent of the age of any cached prices.
+    func inLastKnownArea(_ useSavedArea: Bool) -> Self {
+        guard useSavedArea else { return self }
+        let rows: [StationRow]
+        switch content {
+        case .stations(let stations): rows = stations
+        case .empty: rows = []
+        default: return self
+        }
+        return Self(date: date, fuel: fuel, content: .lastKnownArea(rows), asOf: asOf)
+    }
 }
 
 /// Pure mapping from API results to widget entries, kept apart from WidgetKit and CoreLocation
@@ -182,6 +200,7 @@ enum TimelineMapping {
     static func tapURL(for entry: CheapestNearbyEntry) -> URL {
         switch entry.content {
         case .stations(let rows): return rows.first?.url ?? AppConfig.baseURL
+        case .lastKnownArea(let rows): return rows.first?.url ?? AppConfig.settingsURL
         case .empty: return AppConfig.settingsURL
         case .needsLocation, .unavailable: return AppConfig.baseURL
         }

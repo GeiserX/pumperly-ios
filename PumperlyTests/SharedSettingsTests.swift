@@ -65,6 +65,11 @@ final class SharedSettingsTests: XCTestCase {
         let location = try XCTUnwrap(settings.lastLocation(now: saved.addingTimeInterval(60)))
         XCTAssertEqual(location.latitude, 40.417)
         XCTAssertEqual(location.longitude, -3.704)
-        XCTAssertNil(settings.lastLocation(now: saved.addingTimeInterval(SharedSettings.lastLocationMaxAge + 1)))
+        let boundary = saved.addingTimeInterval(2 * 60 * 60)
+        XCTAssertEqual(settings.savedLocation(now: boundary)?.isLastKnownArea, false)
+        XCTAssertNil(settings.lastLocation(now: boundary.addingTimeInterval(1)))
+        XCTAssertEqual(settings.savedLocation(now: boundary.addingTimeInterval(1))?.isLastKnownArea, true)
+        XCTAssertNil(settings.savedLocation(now: saved.addingTimeInterval(7 * 86_400 + 1)))
+        XCTAssertNil(settings.savedLocation(now: saved.addingTimeInterval(-1)))
     }
 }

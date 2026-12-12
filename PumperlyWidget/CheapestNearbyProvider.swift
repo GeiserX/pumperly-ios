@@ -30,6 +30,7 @@ struct CheapestNearbyProvider: TimelineProvider {
         let settings = SharedSettings()
         let fuel = settings.fuel
         let coordinate: CLLocationCoordinate2D
+        var isLastKnownArea = false
         let outcome = await WidgetLocator.locate()
         let manager = CLLocationManager()
         guard manager.isAuthorizedForWidgetUpdates else {
@@ -39,9 +40,10 @@ struct CheapestNearbyProvider: TimelineProvider {
         case .coordinate(let latitude, let longitude):
             coordinate = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
         case .unavailable:
-            guard let saved = settings.lastLocation(now: now) else {
+            guard let saved = settings.savedLocation(now: now) else {
                 return TimelineMapping.entry(date: now, fuel: fuel, result: nil)
             }
+            isLastKnownArea = saved.isLastKnownArea
             coordinate = CLLocationCoordinate2D(latitude: saved.latitude, longitude: saved.longitude)
         case .denied:
             return TimelineMapping.entry(date: now, fuel: fuel, result: nil)
@@ -56,6 +58,7 @@ struct CheapestNearbyProvider: TimelineProvider {
             try? cache?.save(StationCache.Snapshot(savedAt: now, fuel: fuel, latitude: coordinate.latitude,
                                                    longitude: coordinate.longitude, stations: stations))
             return TimelineMapping.entry(date: now, fuel: fuel, result: .success(stations))
+                .inLastKnownArea(isLastKnownArea)
         } catch {
             guard manager.isAuthorizedForWidgetUpdates else {
                 return TimelineMapping.entry(date: now, fuel: fuel, result: nil)
@@ -63,6 +66,7 @@ struct CheapestNearbyProvider: TimelineProvider {
             return TimelineMapping.entry(date: now, fuel: fuel, result: .failure(error),
                                          cached: cache?.load(fuel: fuel, now: now),
                                          near: (coordinate.latitude, coordinate.longitude))
+                .inLastKnownArea(isLastKnownArea)
         }
     }
 }

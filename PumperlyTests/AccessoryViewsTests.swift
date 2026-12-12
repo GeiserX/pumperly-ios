@@ -110,6 +110,17 @@ final class AccessoryViewsTests: XCTestCase {
         XCTAssertEqual(AccessoryText.rectangularDetail(row), "1,459\u{00A0}€ · 1,1 km")
     }
 
+    func testLastKnownAreaSurvivesCachedPricesAndCompactLayouts() throws {
+        var saved = entry(.b7, .success(pricedStations), locale: english)
+        saved.asOf = now
+        let area = saved.inLastKnownArea(true)
+        XCTAssertEqual(area.asOf, now)
+        XCTAssertEqual(AccessoryText.inline(entry: area, bundle: try bundle("en")), "B7 · Last known area")
+        XCTAssertEqual(AccessoryText.inlineCompact(entry: area, bundle: try bundle("es")), "Última zona conocida")
+        XCTAssertEqual(TimelineMapping.tapURL(for: area), TimelineMapping.tapURL(for: saved))
+        XCTAssertEqual(saved.inLastKnownArea(false), saved)
+    }
+
     func testMessageSymbolsMatchTheHomeScreenWidget() {
         XCTAssertEqual(AccessoryText.messageSymbol(entry: entry(.b7, nil, locale: english)), "location.slash")
         XCTAssertEqual(AccessoryText.messageSymbol(entry: entry(.b7, .success([]), locale: english)), "fuelpump.slash")

@@ -28,6 +28,13 @@ struct ComplicationSummary: Equatable {
                 ?? value
             detail = first?.name ?? ""
             distance = first?.distanceText
+        case .lastKnownArea(let rows):
+            symbol = "clock.arrow.circlepath"
+            value = rows.first?.valueText ?? "—"
+            compactValue = rows.first?.circularValue ?? "—"
+            compactUnit = rows.first?.circularUnit
+            detail = NSLocalizedString(rows.isEmpty ? "location.lastKnownArea.empty" : "location.lastKnownArea", comment: "")
+            distance = nil
         case .needsLocation:
             symbol = "location.slash"
             value = "—"
@@ -60,6 +67,7 @@ struct ComplicationView: View {
                     AccessoryWidgetBackground()
                     VStack(spacing: 0) {
                         Image(systemName: summary.symbol)
+                            .accessibilityLabel(summary.detail)
                             .font(.caption2)
                             .widgetAccentable()
                         Text(summary.compactValue)

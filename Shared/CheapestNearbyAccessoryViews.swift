@@ -25,6 +25,9 @@ enum AccessoryText {
         case .stations(let rows):
             if !rows.isEmpty { return nil }
             key = "message.empty"
+        case .lastKnownArea(let rows):
+            let label = rows.isEmpty ? "location.lastKnownArea.empty" : "location.lastKnownArea"
+            return NSLocalizedString(label, bundle: bundle, comment: "")
         case .needsLocation: key = "message.needsLocation"
         case .empty: key = "message.empty"
         case .unavailable: key = "message.unavailable"
@@ -67,6 +70,7 @@ enum AccessoryText {
     /// The same symbols the Home Screen widget shows for each message.
     static func messageSymbol(entry: CheapestNearbyEntry) -> String {
         switch entry.content {
+        case .lastKnownArea: return "clock.arrow.circlepath"
         case .needsLocation: return "location.slash"
         case .unavailable: return "wifi.exclamationmark"
         case .empty, .stations: return "fuelpump.slash"
