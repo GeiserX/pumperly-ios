@@ -21,9 +21,12 @@ concurrency:
 jobs:
   screenshots:
     name: Watch screenshots
-    runs-on: macos-latest
-    timeout-minutes: 45
+    # App Store Connect takes only apps built with the iOS 27 SDK from April 2027 (ITMS-90725). The xcode-27
+    # image ships Xcode 27.x; DEVELOPER_DIR pins the one we build with.
+    runs-on: xcode-27
+    timeout-minutes: 120
     env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       BUNDLE_ID: com.pumperly.app.watchkitapp
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
