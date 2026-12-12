@@ -27,9 +27,9 @@
 "location.lastKnownArea" = "Última zona conocida";
 "location.lastKnownArea.empty" = "No hay estaciones en tu última zona conocida.";
 "widget.title" = "Lo más barato cerca";
-"widget.description" = "Las gasolineras más baratas cerca de ti para tu combustible.";
-"widget.needsLocation" = "Abre Pumperly y permite la ubicación para ver las gasolineras cercanas.";
-"widget.empty" = "No hay gasolineras con este combustible a menos de 10 km.";
+"widget.description" = "Las estaciones más baratas para tu combustible o los puntos de carga más cercanos.";
+"widget.needsLocation" = "Abre Pumperly y permite el acceso a tu ubicación para ver las estaciones cercanas.";
+"widget.empty" = "No hay estaciones para tu selección a menos de 10 km.";
 "widget.unavailable" = "Los precios no están disponibles ahora. Se volverá a intentar en breve.";
 
 /* Errores de la app */

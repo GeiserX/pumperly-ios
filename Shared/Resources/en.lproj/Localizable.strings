@@ -27,7 +27,7 @@
 "location.lastKnownArea" = "Last known area";
 "location.lastKnownArea.empty" = "No stations in your last known area.";
 "widget.title" = "Cheapest nearby";
-"widget.description" = "The cheapest stations near you for your fuel.";
+"widget.description" = "The cheapest stations for your fuel or the nearest EV chargers.";
 "widget.needsLocation" = "Open Pumperly and allow location to see stations near you.";
 "widget.empty" = "No stations with this fuel within 10 km.";
 "widget.unavailable" = "Prices are unavailable right now. Trying again soon.";
