@@ -1,4 +1,7 @@
 import CoreLocation
+#if !os(watchOS)
+@testable import Pumperly
+#endif
 
 /// One location fix for the watch app or its complications, with a timeout.
 @MainActor
@@ -19,7 +22,14 @@ final class WatchLocator: NSObject, CLLocationManagerDelegate {
     /// - Parameter askPermission: true in the app, which may show the system prompt. The
     ///   complications never prompt.
     static func locate(askPermission: Bool, timeout: TimeInterval = 15) async -> Outcome {
-        await WatchLocator().run(askPermission: askPermission, timeout: timeout)
+        let locator = WatchLocator()
+        let outcome = await locator.run(askPermission: askPermission, timeout: timeout)
+        // The prompt may still be unanswered at timeout, or permission may have changed.
+        return authorizedOutcome(outcome, status: locator.manager.authorizationStatus)
+    }
+
+    nonisolated static func authorizedOutcome(_ outcome: Outcome, status: CLAuthorizationStatus) -> Outcome {
+        OneShotLocator.isAllowed(status) ? outcome : .denied
     }
 
     private func run(askPermission: Bool, timeout: TimeInterval) async -> Outcome {
