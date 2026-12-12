@@ -24,6 +24,7 @@
 "fuel.category.other" = "Other";
 
 /* Widget */
+"price.reportedAt" = "Reported %@";
 "location.lastKnownArea" = "Last known area";
 "location.lastKnownArea.empty" = "No stations in your last known area.";
 "widget.title" = "Cheapest nearby";

@@ -45,6 +45,7 @@ struct CheapestNearbyView: View {
 }
 
 private struct HeaderView: View {
+    @Environment(\.stationsAsOf) private var asOf
     let fuel: FuelType
 
     var body: some View {
@@ -54,7 +55,9 @@ private struct HeaderView: View {
             Text(fuel.label)
                 .lineLimit(1)
                 .foregroundStyle(.secondary)
-            AsOfLabel()
+            if let asOf {
+                AsOfLabel(text: TimelineMapping.asOfText(asOf)).fixedSize()
+            }
         }
         .font(.caption2.weight(.semibold))
     }
@@ -77,6 +80,12 @@ private struct SmallStationView: View {
             Text(row.name)
                 .font(.footnote.weight(.semibold))
                 .lineLimit(2)
+            if let report = row.reportText() {
+                Text(report)
+                    .font(.caption2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
             Text(isLastKnownArea ? NSLocalizedString("location.lastKnownArea", comment: "") : row.distanceText)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
@@ -104,7 +113,11 @@ private struct MediumStationsView: View {
                     HStack(alignment: .firstTextBaseline) {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(row.name).font(.footnote.weight(.semibold)).lineLimit(1)
-                            Text(row.distanceText).font(.caption2).foregroundStyle(.secondary)
+                            Text([row.distanceText, row.reportText()].compactMap { $0 }.joined(separator: " · "))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
                         }
                         Spacer(minLength: 8)
                         Text(row.stackedValueText ?? "—")

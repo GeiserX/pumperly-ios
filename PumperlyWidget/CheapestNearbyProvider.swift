@@ -17,7 +17,7 @@ struct CheapestNearbyProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<CheapestNearbyEntry>) -> Void) {
         Task {
             let entry = await Self.loadEntry()
-            completion(Timeline(entries: [entry], policy: .after(TimelineMapping.nextRefresh(after: entry))))
+            completion(TimelineMapping.timeline(for: entry))
         }
     }
 

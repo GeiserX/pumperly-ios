@@ -140,6 +140,11 @@ private struct StationRowView: View {
             Text(row.name)
                 .font(.footnote)
                 .lineLimit(2)
+            if let report = row.reportText() {
+                Text(report)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
         }
         .accessibilityElement(children: .combine)
     }
