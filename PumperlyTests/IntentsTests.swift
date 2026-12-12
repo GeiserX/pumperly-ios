@@ -140,11 +140,14 @@ final class IntentsTests: XCTestCase {
 
     // MARK: SetWidgetFuelIntent
 
-    func testSetWidgetFuelWritesTheSuiteAndReloadsTheWidget() throws {
+    func testSetWidgetFuelWritesTheSuiteReloadsTheWidgetAndNotifiesTheWatch() throws {
         let settings = SharedSettings(defaults: defaults)
         XCTAssertFalse(settings.hasChosenFuel)
         var reloads = 0
-        SetWidgetFuelIntent(fuel: .lpg).apply(to: settings, reload: { reloads += 1 })
+        var sent: [FuelType] = []
+        SetWidgetFuelIntent(fuel: .lpg).apply(to: settings, reload: { reloads += 1 },
+                                              notifyWatch: { sent.append($0) })
+        XCTAssertEqual(sent, [.lpg])
         XCTAssertEqual(SharedSettings(defaults: defaults).fuel, .lpg)
         XCTAssertTrue(SharedSettings(defaults: defaults).hasChosenFuel)
         XCTAssertEqual(reloads, 1)
