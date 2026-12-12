@@ -1,6 +1,6 @@
 import CoreLocation
 
-/// When the page receives a position, also fetches the stations near it for the widget fuel and
+/// When the page receives a position, also fetches the stations near it for the shared fuel and
 /// caches them on the device, so the app and the widget have something to show with no network.
 /// A fuel change fetches immediately on the next fix. For the same fuel, fetch after 15 minutes
 /// or after moving 1 km, at most once a minute.

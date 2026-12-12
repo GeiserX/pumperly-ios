@@ -8,7 +8,7 @@ enum AppConfig {
     /// Hosts that load inside the app, and the only origins that may read the location.
     static let allowedHosts: Set<String> = ["pumperly.com", "www.pumperly.com"]
 
-    /// Opens the app's settings screen (widget fuel). Used by the widget and the URL scheme.
+    /// Opens the app's settings screen (the shared fuel). Used by the widget and the URL scheme.
     static let settingsURL = URL(string: "pumperly://settings")!
 
     /// App Group shared by the app and the widget extension.
