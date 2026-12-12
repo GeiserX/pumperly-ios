@@ -167,12 +167,14 @@ final class StationCacheTests: XCTestCase {
     // MARK: App prefetch throttle
 
     func testPrefetchThrottle() {
-        let last = NearbyPrefetcher.Attempt(date: now, latitude: 40.4169, longitude: -3.7035)
+        let last = NearbyPrefetcher.Attempt(date: now, latitude: 40.4169, longitude: -3.7035, fuel: .b7)
         func check(after seconds: TimeInterval, latitude: Double = 40.4169, longitude: Double = -3.7035) -> Bool {
-            NearbyPrefetcher.shouldFetch(latitude: latitude, longitude: longitude,
+            NearbyPrefetcher.shouldFetch(latitude: latitude, longitude: longitude, fuel: .b7,
                                          now: now.addingTimeInterval(seconds), last: last)
         }
-        XCTAssertTrue(NearbyPrefetcher.shouldFetch(latitude: 40.4, longitude: -3.7, now: now, last: nil))
+        XCTAssertTrue(NearbyPrefetcher.shouldFetch(latitude: 40.4, longitude: -3.7, fuel: .b7, now: now, last: nil))
+        XCTAssertTrue(NearbyPrefetcher.shouldFetch(latitude: last.latitude, longitude: last.longitude, fuel: .e5,
+                                                  now: now, last: last), "fuel changed at the same place")
         XCTAssertFalse(check(after: 5 * 60), "same place, 5 minutes later")
         XCTAssertTrue(check(after: 15 * 60), "15 minutes later")
         XCTAssertFalse(check(after: 5 * 60, latitude: 40.4210), "moved about 450 m")

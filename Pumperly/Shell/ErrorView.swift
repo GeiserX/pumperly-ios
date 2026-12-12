@@ -1,17 +1,17 @@
+import CoreLocation
 import SwiftUI
 
 struct ErrorView: View {
     let error: ShellError
     let action: () -> Void
-    private let loadSnapshot: () -> StationCache.Snapshot?
+    @AppStorage(SharedSettings.fuelKey, store: SharedSettings().defaults) private var fuel: FuelType = .defaultFuel
+    @Environment(\.scenePhase) private var scenePhase
     @State private var snapshot: StationCache.Snapshot?
 
-    /// `loadSnapshot` reads the last known stations shown under a connectivity error.
-    init(error: ShellError, action: @escaping () -> Void,
-         loadSnapshot: @escaping () -> StationCache.Snapshot? = OfflineStations.load) {
-        self.error = error
-        self.action = action
-        self.loadSnapshot = loadSnapshot
+    private struct SnapshotKey: Equatable {
+        let error: ShellError
+        let fuel: FuelType
+        let isActive: Bool
     }
 
     var body: some View {
@@ -23,8 +23,9 @@ struct ErrorView: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .background(Color("LaunchBackground"), ignoresSafeAreaEdges: [])
-        .task(id: error) {
-            snapshot = OfflineStations.showsCache(for: error) ? loadSnapshot() : nil
+        .task(id: SnapshotKey(error: error, fuel: fuel, isActive: scenePhase == .active)) {
+            guard scenePhase == .active else { return }
+            snapshot = OfflineStations.showsCache(for: error) ? OfflineStations.load(fuel: fuel) : nil
         }
     }
 
@@ -41,7 +42,8 @@ struct ErrorView: View {
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-            if let snapshot, !OfflineStations.stations(in: snapshot).isEmpty {
+            if OfflineStations.showsCache(for: error), let snapshot, snapshot.fuel == fuel,
+               !OfflineStations.stations(in: snapshot).isEmpty {
                 OfflineStationsView(snapshot: snapshot)
             }
             Button(action: action) {
@@ -76,14 +78,29 @@ enum OfflineStations {
         error == .offline
     }
 
-    static func load() -> StationCache.Snapshot? {
+    /// Use an existing fix without requesting location or prompting for permission.
+    @MainActor
+    static func load(fuel: FuelType, manager: CLLocationManager = CLLocationManager(),
+                     settings: SharedSettings = SharedSettings(),
+                     cache: StationCache? = .appGroup) -> StationCache.Snapshot? {
         #if DEBUG
         if ProcessInfo.processInfo.environment["PUMPERLY_UITEST_OFFLINE_CACHE"] == "1" {
+            guard fuel == .b7 else { return nil }
             return StationCache.Snapshot(savedAt: Date().addingTimeInterval(-20 * 60), fuel: .b7,
                                          latitude: 40.405, longitude: -3.703, stations: TimelineMapping.sampleStations)
         }
         #endif
-        return StationCache.appGroup?.load()
+        let now = Date()
+        guard OneShotLocator.isAllowed(manager.authorizationStatus),
+              let snapshot = cache?.load(fuel: fuel, now: now) else { return nil }
+        if case let .coordinate(latitude, longitude)? = OneShotLocator.recent(
+            manager.location, accuracyAuthorization: manager.accuracyAuthorization, now: now
+        ) {
+            return snapshot.isNear(latitude: latitude, longitude: longitude) ? snapshot : nil
+        }
+        if let saved = settings.lastLocation(now: now),
+           !snapshot.isNear(latitude: saved.latitude, longitude: saved.longitude) { return nil }
+        return snapshot
     }
 
     /// The rows to show, in the widget's order: cheapest first, nearest first for EV.
