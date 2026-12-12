@@ -109,9 +109,12 @@ enum CarPlayMapping {
 
     /// Picking a fuel in the car counts as choosing it, as on the phone's settings screen,
     /// so the phone does not ask again on its next launch.
-    static func choose(_ fuel: FuelType, in settings: SharedSettings) {
+    @MainActor
+    static func choose(_ fuel: FuelType, in settings: SharedSettings,
+                       notifyWatch: (FuelType) -> Void = { WatchSync.shared.send(fuel: $0) }) {
         settings.fuel = fuel
         settings.hasChosenFuel = true
+        notifyWatch(fuel)
     }
 
     /// The first level of the picker: one row per category.

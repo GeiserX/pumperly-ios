@@ -2,6 +2,22 @@ import Foundation
 import WatchConnectivity
 import WidgetKit
 
+#if os(iOS)
+extension Notification.Name {
+    static let watchFuelReceived = Notification.Name("watchFuelReceived")
+}
+#endif
+
+extension SharedSettings {
+    private static let pendingPickKey = "watch.pendingPick"
+
+    /// Survives the watch app being suspended before the session activates.
+    var pendingWatchPick: [String: Any]? {
+        get { defaults.dictionary(forKey: Self.pendingPickKey) }
+        nonmutating set { defaults.set(newValue, forKey: Self.pendingPickKey) }
+    }
+}
+
 /// The phone publishes the current fuel as application context. Only a user selection on the
 /// watch sends a message back. A queued transfer can arrive after a newer interactive message,
 /// so keep the time of the choice across launches and reuse it when publishing the same fuel.
@@ -41,7 +57,9 @@ final class WatchSync: NSObject, WCSessionDelegate {
         settings.fuel = fuel
         let stamp = max(time, settings.defaults.double(forKey: pickedAtKey).nextUp)
         settings.defaults.set(stamp, forKey: pickedAtKey)
-        send([fuelKey: fuel.rawValue, pickedAtKey: stamp])
+        let pick: [String: Any] = [fuelKey: fuel.rawValue, pickedAtKey: stamp]
+        settings.pendingWatchPick = pick
+        send(pick)
     }
 
     /// Applying the phone's context never goes through the watch picker.
@@ -54,6 +72,8 @@ final class WatchSync: NSObject, WCSessionDelegate {
             guard time.isFinite, time >= 0 else { return nil }
             if let last = defaults.object(forKey: Self.pickedAtKey) as? TimeInterval, time <= last { return nil }
             defaults.set(time, forKey: Self.pickedAtKey)
+            // This phone choice supersedes any selection still waiting for activation.
+            settings.pendingWatchPick = nil
         } else {
             // Older phone versions send just the fuel. Ignore repeated activation deliveries.
             guard defaults.string(forKey: Self.lastReceivedKey) != fuel.rawValue else { return nil }
@@ -69,18 +89,14 @@ final class WatchSync: NSObject, WCSessionDelegate {
     }
 
     #if os(watchOS)
-    @MainActor private var pendingPick: [String: Any]?
-
     @MainActor
     func sendToPhone(_ pick: [String: Any]) {
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
         guard session.activationState == .activated else {
-            pendingPick = pick
             activate()
             return
         }
-        pendingPick = nil
         if session.isReachable {
             session.sendMessage(pick, replyHandler: nil) { _ in
                 // Reachability can change between the check and delivery.
@@ -89,6 +105,7 @@ final class WatchSync: NSObject, WCSessionDelegate {
         } else {
             session.transferUserInfo(pick)
         }
+        SharedSettings().pendingWatchPick = nil
     }
 
     func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
@@ -99,18 +116,39 @@ final class WatchSync: NSObject, WCSessionDelegate {
     // MARK: iPhone side
 
     #if os(iOS)
+    @MainActor private var awaitingActivation = false
+
     @MainActor
     func send(fuel: FuelType) {
-        guard WCSession.isSupported() else { return }
         Self.recordPhoneFuel(fuel, defaults: SharedSettings().defaults)
+        guard WCSession.isSupported() else { return }
+        awaitingActivation = true
         activate()
         flush()
     }
 
+    /// A Shortcut can be suspended as soon as perform() returns. Give the activation
+    /// callback time to publish, then leave any further retry to the next activation.
+    @MainActor
+    func finishIntentDelivery() async {
+        await Self.waitForActivation(isActive: { !self.awaitingActivation })
+    }
+
+    @MainActor
+    static func waitForActivation(isActive: () -> Bool,
+                                  pause: () async throws -> Void = { try await Task.sleep(for: .milliseconds(100)) }) async {
+        for _ in 0..<15 {
+            guard !isActive() else { return }
+            do { try await pause() } catch { return }
+        }
+    }
+
     /// A shell refresh must not give an existing choice a newer timestamp.
-    private static func recordPhoneFuel(_ fuel: FuelType, defaults: UserDefaults) {
+    @MainActor
+    static func recordPhoneFuel(_ fuel: FuelType, defaults: UserDefaults,
+                                at time: TimeInterval = Date().timeIntervalSince1970) {
         guard defaults.string(forKey: lastPublishedKey) != fuel.rawValue else { return }
-        let stamp = max(Date().timeIntervalSince1970, defaults.double(forKey: pickedAtKey).nextUp)
+        let stamp = max(time, defaults.double(forKey: pickedAtKey).nextUp)
         defaults.set(stamp, forKey: pickedAtKey)
         defaults.set(fuel.rawValue, forKey: lastPublishedKey)
     }
@@ -127,13 +165,18 @@ final class WatchSync: NSObject, WCSessionDelegate {
         }
         var context = Self.context(for: fuel)
         context[pickedAtKey] = settings.defaults.double(forKey: pickedAtKey)
+        // WatchConnectivity can coalesce equal contexts across installations. Only
+        // fuelPickedAt orders choices, so a fresh publication cannot override a newer pick.
+        context["publicationID"] = UUID().uuidString
         update(context)
     }
 
     @MainActor
     private func flush() {
         let session = WCSession.default
-        guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
+        guard session.activationState == .activated else { return }
+        awaitingActivation = false
+        guard session.isPaired, session.isWatchAppInstalled else { return }
         Self.publishCurrentFuel(settings: SharedSettings()) { context in
             // On failure the next activation or watch state change reads the latest settings again.
             try? session.updateApplicationContext(context)
@@ -142,27 +185,29 @@ final class WatchSync: NSObject, WCSessionDelegate {
 
     @MainActor
     @discardableResult
-    static func receiveWatchPick(_ pick: [String: Any], settings: SharedSettings, reload: () -> Void) -> Bool {
+    static func receiveWatchPick(_ pick: [String: Any], settings: SharedSettings,
+                                 reload: () -> Void, flush: () -> Void) -> Bool {
         guard let fuel = fuel(from: pick), let time = pick[pickedAtKey] as? TimeInterval,
               time.isFinite, time > settings.defaults.double(forKey: pickedAtKey) else { return false }
         settings.defaults.set(time, forKey: pickedAtKey)
         settings.defaults.set(fuel.rawValue, forKey: lastPublishedKey)
         if !settings.hasChosenFuel || settings.fuel != fuel {
-            // Leave webFuel alone so the shell picks up the change on activation.
+            // Only a committed map navigation changes webFuel.
             settings.fuel = fuel
             settings.hasChosenFuel = true
             reload()
         }
+        NotificationCenter.default.post(name: .watchFuelReceived, object: nil)
+        // Keep the context current for a reinstall. The originating watch knows this timestamp.
+        flush()
         return true
     }
 
     private func receive(_ pick: [String: Any]) {
         DispatchQueue.main.async {
-            let accepted = Self.receiveWatchPick(pick, settings: SharedSettings()) {
+            Self.receiveWatchPick(pick, settings: SharedSettings(), reload: {
                 WidgetCenter.shared.reloadAllTimelines()
-            }
-            // Keep the context current for a reinstall. The originating watch knows this timestamp.
-            if accepted { self.flush() }
+            }, flush: self.flush)
         }
     }
 
@@ -193,7 +238,7 @@ final class WatchSync: NSObject, WCSessionDelegate {
             self.flush()
             #else
             self.apply(session.receivedApplicationContext)
-            if let pick = self.pendingPick { self.sendToPhone(pick) }
+            if let pick = SharedSettings().pendingWatchPick { self.sendToPhone(pick) }
             #endif
         }
     }

@@ -212,6 +212,7 @@ targets:
       - path: PumperlyTests
         excludes:
           - Fixtures
+      - path: PumperlyWatch/WatchModel.swift
       - path: PumperlyTests/Fixtures
         buildPhase: resources
     settings:

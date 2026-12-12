@@ -116,13 +116,20 @@ final class CarPlayMappingTests: XCTestCase {
         XCTAssertEqual(CarPlayMapping.radiusText, StationsAPI.radiusKm.formatted(.number))
     }
 
-    func testChoosingAFuelInTheCarCountsAsChosen() throws {
+    @MainActor
+    func testChoosingAFuelInTheCarCountsAsChosenAndNotifiesTheWatch() throws {
         let suite = "CarPlayMappingTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let settings = SharedSettings(defaults: defaults)
         XCTAssertFalse(settings.hasChosenFuel)
-        CarPlayMapping.choose(.ev, in: settings)
+        var sent: [FuelType] = []
+        CarPlayMapping.choose(.ev, in: settings) { fuel in
+            XCTAssertEqual(settings.fuel, fuel)
+            XCTAssertTrue(settings.hasChosenFuel)
+            sent.append(fuel)
+        }
+        XCTAssertEqual(sent, [.ev])
         XCTAssertEqual(settings.fuel, .ev)
         XCTAssertTrue(settings.hasChosenFuel)
     }

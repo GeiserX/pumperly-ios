@@ -65,6 +65,31 @@ final class ShellModelTests: XCTestCase {
 
     private var link: URL { URL(string: "https://pumperly.com/es?station=ES:Station-A&fuel=LPG")! }
 
+    @MainActor
+    func testWatchPickUpdatesTheOpenMapWithoutAnotherActivation() {
+        let settings = makeSettings(fuel: .b7, webFuel: .b7)
+        let shell = ShellModel(settings: settings, notifyWatch: { _ in XCTFail("Echoed the watch pick") })
+        shell.start(restoredURL: nil, restoredPendingURL: nil, restoredError: nil)
+        XCTAssertEqual(shell.requestedFuel, .b7)
+        WatchSync.receiveWatchPick(["fuel": "LPG", "fuelPickedAt": 10.0], settings: settings,
+                                   reload: {}, flush: {})
+        XCTAssertEqual(shell.requestedFuel, .lpg)
+        XCTAssertEqual(settings.webFuel, .b7)
+    }
+
+    @MainActor
+    func testWatchPickLeavesAnActiveLinkUntilTheNextActivation() {
+        let settings = makeSettings(fuel: .b7, webFuel: .b7)
+        let shell = ShellModel(settings: settings, notifyWatch: { _ in })
+        shell.open(link)
+        WatchSync.receiveWatchPick(["fuel": "LPG", "fuelPickedAt": 10.0], settings: settings,
+                                   reload: {}, flush: {})
+        XCTAssertNil(shell.requestedFuel)
+        shell.sceneDidEnterBackground()
+        shell.sceneDidBecomeActive()
+        XCTAssertEqual(shell.requestedFuel, .lpg)
+    }
+
     /// A Shortcut or the widget changed the fuel: the map reloads on it and the watch hears of it.
     /// The page has the fuel only once that load commits.
     @MainActor

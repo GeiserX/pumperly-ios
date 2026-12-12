@@ -40,6 +40,8 @@ final class ShellModel: NSObject, ObservableObject {
         fuelBridge = FuelBridge(settings: settings)
         webView = Self.makeWebView(geolocation: geolocation, fuel: fuelBridge)
         super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(watchFuelReceived(_:)),
+                                               name: .watchFuelReceived, object: nil)
         geolocation.webView = webView
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -186,8 +188,18 @@ final class ShellModel: NSObject, ObservableObject {
     /// Reloads the map on the app's fuel when it changed outside the map: the settings sheet, a
     /// Shortcut or the widget. Behind the error screen it becomes what Retry loads.
     func syncFuel() {
+        syncFuel(notifyWatch: true)
+    }
+
+    private func syncFuel(notifyWatch: Bool) {
         guard started, fuelNeedsSync else { return }
-        beginFuelSync()
+        beginFuelSync(notifyWatch: notifyWatch)
+    }
+
+    @objc private func watchFuelReceived(_ notification: Notification) {
+        // A link keeps this activation. WatchSync already publishes the accepted pick.
+        guard !linkOwnsActivation else { return }
+        syncFuel(notifyWatch: false)
     }
 
     /// The app came to the foreground: a Shortcut or the widget may have changed the fuel. A link
