@@ -90,9 +90,12 @@ final class AccessoryViewsTests: XCTestCase {
     }
 
     func testCircularValueKeepsArabicIndicDigitsAndDecimalSeparator() {
-        let arabic = Locale(identifier: "ar-u-nu-arab")
-        let sample = entry(.b7, .success(pricedStations), locale: arabic)
-        XCTAssertEqual(AccessoryText.circularValue(entry: sample), "١٫٤٥٩")
+        // Persian formats with its own digits and the Arabic decimal separator (U+066B) by default.
+        let persian = Locale(identifier: "fa_IR")
+        let expected = (1.459).formatted(.number.precision(.fractionLength(3)).locale(persian))
+        XCTAssertFalse(expected.contains("."), "this locale must not use an ASCII separator: \(expected)")
+        let sample = entry(.b7, .success(pricedStations), locale: persian)
+        XCTAssertEqual(AccessoryText.circularValue(entry: sample), expected)
     }
 
     func testCircularEVPriceIsSeparateFromPower() throws {
