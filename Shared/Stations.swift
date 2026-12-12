@@ -11,6 +11,21 @@ struct EVFees: Codable, Equatable, Sendable {
     let sessionFeeRules: [SessionRule]?
     let perMinute: Double?
     let afterMin: Int?
+
+    private enum CodingKeys: String, CodingKey { case sessionFee, sessionFeeRules, perMinute, afterMin }
+}
+
+extension EVFees {
+    /// Scrapers write these fees as free-form JSON, so one odd field must not fail the whole
+    /// response: a field that does not parse reads as missing.
+    init(from decoder: Decoder) throws {
+        let c = try? decoder.container(keyedBy: CodingKeys.self)
+        sessionFee = (try? c?.decodeIfPresent(Double.self, forKey: .sessionFee)) ?? nil
+        sessionFeeRules = (try? c?.decodeIfPresent([SessionRule].self, forKey: .sessionFeeRules)) ?? nil
+        perMinute = (try? c?.decodeIfPresent(Double.self, forKey: .perMinute)) ?? nil
+        afterMin = ((try? c?.decodeIfPresent(Double.self, forKey: .afterMin)) ?? nil)
+            .flatMap { $0.isFinite && abs($0) < 100_000 ? Int($0.rounded()) : nil }
+    }
 }
 
 /// One station from `GET /api/stations/nearest` (a GeoJSON feature, flattened).
