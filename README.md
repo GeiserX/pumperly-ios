@@ -20,12 +20,12 @@ Pumperly for iOS is the iPhone app for [Pumperly](https://pumperly.com), the ope
 ## Features
 
 - The full Pumperly route planner, with fuel and EV prices along the route, from the live site.
-- A "Cheapest nearby" widget in small and medium sizes: the cheapest of the 50 nearest stations within 10 km for your fuel, refreshed about hourly. Tapping a station opens its page in the app.
+- A "Cheapest nearby" widget in small and medium sizes: the cheapest of the 50 nearest stations within 10 km for your fuel, refreshed about hourly. Prices in different currencies are never ranked against each other. Chargers are listed nearest first, with their price per kWh and fees when known. Tapping a station opens its page in the app.
 - One native setting, your fuel, asked once on first launch. The map, the widgets, Siri and the watch all use it, and changing it in any of them changes it everywhere. Reach it from the map, the widget or by holding the app icon.
 - Siri, Shortcuts and Spotlight: ask for the cheapest fuel near you, change your fuel, or go back to Pumperly, without opening a screen first.
 - Lock Screen widgets in the circular, rectangular and inline sizes, with the cheapest price around you.
 - An Apple Watch app with the three cheapest stations nearby, plus complications for the watch face. It uses the same fuel as the iPhone.
-- Works offline: the app and the widget show the last known cheapest stations nearby, with the time they were fetched.
+- Works offline: the app and the widgets show the last known stations nearby for your fuel, with the time they were fetched, for up to 24 hours. A position older than two hours is shown as your last known area, never as "near you".
 - CarPlay support is in the code and switched on once Apple grants the fueling entitlement.
 - Native location: the site and the widget share one iOS permission, and only pumperly.com pages can read it.
 - Only `https://pumperly.com` loads inside the app; every other link opens in Safari or the app that owns it.
