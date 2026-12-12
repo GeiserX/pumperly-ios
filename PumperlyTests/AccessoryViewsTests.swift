@@ -89,6 +89,12 @@ final class AccessoryViewsTests: XCTestCase {
         XCTAssertEqual(AccessoryText.circularUnit(entry: charger), "kW")
     }
 
+    func testCircularValueKeepsArabicIndicDigitsAndDecimalSeparator() {
+        let arabic = Locale(identifier: "ar-u-nu-arab")
+        let sample = entry(.b7, .success(pricedStations), locale: arabic)
+        XCTAssertEqual(AccessoryText.circularValue(entry: sample), "١٫٤٥٩")
+    }
+
     func testCircularEVPriceIsSeparateFromPower() throws {
         let stations = try StationsAPI.decode(Fixture.data("nearest-ev-mixed"))
         let sample = entry(.ev, .success(stations), locale: english)
