@@ -50,8 +50,13 @@ final class WatchModel: ObservableObject {
     func refresh(force: Bool = false) {
         if !force {
             if isLoading { return }
-            if let loadedAt, case .stations = content,
-               Date().timeIntervalSince(loadedAt) < Self.reuseInterval { return }
+            if let loadedAt, Date().timeIntervalSince(loadedAt) < Self.reuseInterval {
+                switch content {
+                case .stations: return
+                case .lastKnownArea(let rows) where !rows.isEmpty: return
+                default: break
+                }
+            }
         }
         loadTask?.cancel()
         isLoading = true
