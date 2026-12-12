@@ -35,7 +35,13 @@ jobs:
 
       - name: Pick a simulator
         id: sim
-        run: echo "udid=$(scripts/pick-simulator.sh)" >> "$GITHUB_OUTPUT"
+        run: |
+          udid=$(scripts/pick-simulator.sh)
+          if [ -z "$udid" ]; then
+            echo "::error::No iPhone simulator available"
+            exit 1
+          fi
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
 
       - name: Build and run unit and UI tests
         run: |
