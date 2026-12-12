@@ -120,10 +120,10 @@ private struct StationRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline) {
-                Text(row.valueText ?? "—")
+                Text(row.stackedValueText ?? "—")
                     .font(.system(.title3, design: .rounded).weight(.bold))
                     .foregroundStyle(isCheapest ? Color("BrandGreen") : Color.primary)
-                    .lineLimit(1)
+                    .lineLimit(2)
                     .minimumScaleFactor(0.7)
                 Spacer(minLength: 4)
                 Text(row.distanceText)

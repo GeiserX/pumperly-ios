@@ -19,8 +19,13 @@
 /* Spoken answers. %1$@ fuel, %2$@ station, %3$@ price, %4$@ distance. */
 "dialog.priced.litre" = "Cheapest %1$@ near you: %2$@, %3$@ per litre, %4$@ away.";
 "dialog.priced" = "Cheapest %1$@ near you: %2$@, %3$@, %4$@ away.";
-/* %1$@ station, %2$@ charger power, %3$@ distance. */
-"dialog.ev.power" = "Nearest charger: %1$@, %2$@, %3$@ away.";
+/* %1$@ station, %2$@ charging details, %3$@ distance. */
+"dialog.ev.details" = "Nearest charger: %1$@, %2$@, %3$@ away.";
+"dialog.ev.price" = "%@ per kilowatt-hour";
+"dialog.ev.session" = "Session fee of %@.";
+"dialog.ev.sessionMax" = "Session fee of up to %@.";
+"dialog.ev.minute" = "An additional %@ per minute.";
+"dialog.ev.minuteAfter" = "An additional %1$@ per minute after %2$@ min.";
 "dialog.ev" = "Nearest charger: %1$@, %2$@ away.";
 /* %1$@ fuel, %2$d search radius in km. */
 "dialog.empty" = "No stations with %1$@ within %2$d km.";

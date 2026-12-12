@@ -47,19 +47,12 @@ enum AccessoryText {
         return "\(shortCode(entry.fuel, bundle: bundle)) \(row.valueText ?? dash)"
     }
 
-    /// The number in the circle: the price without its currency ("1,459"), the power without
-    /// its unit for EV ("150"), a dash when there is none.
     static func circularValue(entry: CheapestNearbyEntry) -> String {
-        guard let text = cheapest(entry)?.valueText else { return dash }
-        let number = String(text.filter { $0.isNumber || $0 == "," || $0 == "." })
-            .trimmingCharacters(in: CharacterSet(charactersIn: ",."))
-        return number.isEmpty ? dash : number
+        cheapest(entry)?.circularValue ?? dash
     }
 
-    /// The unit under the number, shown for EV only: a bare price is clear on its own.
     static func circularUnit(entry: CheapestNearbyEntry) -> String? {
-        guard entry.fuel == .ev, cheapest(entry)?.valueText != nil else { return nil }
-        return "kW"
+        cheapest(entry)?.circularUnit
     }
 
     /// The last line of the rectangular family: "1,459 € · 1,1 km".

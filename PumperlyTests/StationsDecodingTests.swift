@@ -38,6 +38,18 @@ final class StationsDecodingTests: XCTestCase {
         XCTAssertEqual(stations.count, 3)
         XCTAssertTrue(stations.allSatisfy { $0.price == nil })
         XCTAssertEqual(stations.first?.powerKw, 360)
+        XCTAssertTrue(stations.allSatisfy { $0.evFees == nil })
+    }
+
+    func testDecodesOptionalEVPriceAndFees() throws {
+        let stations = try StationsAPI.decode(Fixture.data("nearest-ev-mixed"))
+        let first = try XCTUnwrap(stations.first)
+        XCTAssertEqual(first.price, 0.59)
+        XCTAssertEqual(first.powerKw, 150)
+        XCTAssertEqual(first.evFees?.sessionFee, 1.5)
+        XCTAssertEqual(first.evFees?.perMinute, 0.06)
+        XCTAssertEqual(first.evFees?.afterMin, 30)
+        XCTAssertNil(stations.last?.evFees)
     }
 
     func testErrorBodyThrows() {

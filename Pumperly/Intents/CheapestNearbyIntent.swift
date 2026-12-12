@@ -90,10 +90,25 @@ enum CheapestNearbyLookup {
                 let key = isSoldByTheLitre(fuel) ? "dialog.priced.litre" : "dialog.priced"
                 return String(format: text(key), fuel.label, first.name, first.valueText ?? "", first.distanceText)
             }
-            if let power = first.valueText {
-                return String(format: text("dialog.ev.power"), first.name, power, first.distanceText)
+            let charging = first.charging
+            let price = first.priceText.map { String(format: text("dialog.ev.price"), $0) }
+            let details = [charging?.power, price].compactMap { $0 }.joined(separator: ", ")
+            let answer = details.isEmpty
+                ? String(format: text("dialog.ev"), first.name, first.distanceText)
+                : String(format: text("dialog.ev.details"), first.name, details, first.distanceText)
+            var sentences = [answer]
+            if let charging, let fee = charging.sessionFee {
+                let key = charging.variableSessionFee ? "dialog.ev.sessionMax" : "dialog.ev.session"
+                sentences.append(String(format: text(key), fee))
             }
-            return String(format: text("dialog.ev"), first.name, first.distanceText)
+            if let fee = charging?.perMinute {
+                if let minutes = charging?.afterMin, minutes > 0 {
+                    sentences.append(String(format: text("dialog.ev.minuteAfter"), fee, String(minutes)))
+                } else {
+                    sentences.append(String(format: text("dialog.ev.minute"), fee))
+                }
+            }
+            return sentences.joined(separator: " ")
         case .empty:
             return empty()
         case .needsLocation:
