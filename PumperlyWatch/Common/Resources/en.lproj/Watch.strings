@@ -11,7 +11,7 @@
 
 /* Complications */
 "watch.widget.name" = "Cheapest nearby";
-"watch.widget.description" = "The cheapest station near you for your fuel.";
+"watch.widget.description" = "The cheapest station for your fuel or the nearest EV charger.";
 "watch.short.needsLocation" = "No location";
 "watch.short.empty" = "None within 10 km";
 "watch.short.offline" = "Offline";
