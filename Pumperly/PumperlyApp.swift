@@ -5,7 +5,10 @@ import UIKit
 struct PumperlyApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
-    init() { PumperlyShortcuts.updateAppShortcutParameters() }
+    init() {
+        WatchSync.shared.activate()
+        PumperlyShortcuts.updateAppShortcutParameters()
+    }
 
     var body: some Scene {
         WindowGroup {

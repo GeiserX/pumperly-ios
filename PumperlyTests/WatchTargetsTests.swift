@@ -80,7 +80,88 @@ final class WatchTargetsTests: XCTestCase {
         XCTAssertNil(WatchSync.fuel(from: ["fuel": 7]))
     }
 
+    private func makeSettings() throws -> SharedSettings {
+        let suite = "test.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        return SharedSettings(defaults: defaults)
+    }
+
+    @MainActor
+    func testActivationSeedsAFreshWatchEvenWhenTheMapIsAlreadyInSync() throws {
+        let phone = try makeSettings()
+        phone.fuel = .e5
+        phone.webFuel = .e5
+        phone.hasChosenFuel = true
+        let watch = try makeSettings()
+        XCTAssertEqual(watch.fuel, .defaultFuel)
+        WatchSync.publishCurrentFuel(settings: phone) { context in
+            XCTAssertEqual(WatchSync().apply(context, settings: watch), .e5)
+        }
+        XCTAssertEqual(watch.fuel, .e5)
+    }
+
+    @MainActor
+    func testWatchPickUpdatesPhoneWidgetAndMapWithoutBouncing() throws {
+        let phone = try makeSettings()
+        let watch = try makeSettings()
+        let sync = WatchSync()
+        let shell = ShellModel(settings: phone, notifyWatch: { _ in })
+        shell.start(restoredURL: nil, restoredPendingURL: nil, restoredError: .offline)
+        var reloads = 0
+        WatchSync.selectOnWatch(.lpg, settings: watch) { message in
+            for _ in 0..<2 {
+                WatchSync.receiveWatchPick(message, settings: phone) { reloads += 1 }
+            }
+        }
+        XCTAssertEqual(watch.fuel, .lpg)
+        XCTAssertEqual(phone.fuel, .lpg)
+        XCTAssertTrue(phone.hasChosenFuel)
+        XCTAssertEqual(reloads, 1)
+        XCTAssertNil(phone.webFuel)
+        shell.sceneDidBecomeActive()
+        XCTAssertEqual(shell.requestedFuel, .lpg)
+        sync.onFuelReceived = { _ in XCTFail("An acknowledgement must not trigger another change") }
+        WatchSync.publishCurrentFuel(settings: phone) { context in
+            XCTAssertNil(sync.apply(context, settings: watch))
+        }
+    }
+
+    @MainActor
+    func testQueuedWatchPickCannotReplaceANewerMessage() throws {
+        let phone = try makeSettings()
+        let watch = try makeSettings()
+        var queued: [String: Any] = [:]
+        WatchSync.selectOnWatch(.lpg, settings: watch, at: 10) { queued = $0 }
+        WatchSync.selectOnWatch(.ev, settings: watch, at: 20) { message in
+            WatchSync.receiveWatchPick(message, settings: phone) {}
+        }
+        WatchSync.receiveWatchPick(queued, settings: phone) { XCTFail("Stale pick") }
+        WatchSync.receiveWatchPick(["fuel": "nonsense"], settings: phone) { XCTFail("Invalid pick") }
+        XCTAssertEqual(phone.fuel, .ev)
+    }
+
+    @MainActor
+    func testNewPhoneChoiceCanReturnToThePreviousFuelAfterAWatchPick() throws {
+        let phone = try makeSettings()
+        let watch = try makeSettings()
+        let sync = WatchSync()
+        phone.fuel = .e5
+        WatchSync.publishCurrentFuel(settings: phone) { sync.apply($0, settings: watch) }
+        var queued: [String: Any] = [:]
+        WatchSync.selectOnWatch(.lpg, settings: watch, at: 10) { queued = $0 }
+        WatchSync.publishCurrentFuel(settings: phone) { sync.apply($0, settings: watch) }
+        XCTAssertEqual(watch.fuel, .lpg)
+        WatchSync.receiveWatchPick(queued, settings: phone) {}
+        phone.fuel = .e5
+        WatchSync.publishCurrentFuel(settings: phone) { sync.apply($0, settings: watch) }
+        XCTAssertEqual(watch.fuel, .e5)
+        WatchSync.receiveWatchPick(queued, settings: phone) { XCTFail("Stale pick") }
+        XCTAssertEqual(phone.fuel, .e5)
+    }
+
     /// A fuel picked on the watch stays until the iPhone's fuel really changes.
+    @MainActor
     func testRepeatedContextDoesNotUndoAWatchPick() throws {
         let suite = "test.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

@@ -20,7 +20,7 @@ final class WatchModel: ObservableObject {
         self.settings = settings
         fuel = settings.fuel
         WatchSync.shared.onFuelReceived = { [weak self] fuel in
-            Task { @MainActor in self?.fuelReceived(fuel) }
+            self?.fuelReceived(fuel)
         }
         WatchSync.shared.activate()
     }
@@ -47,7 +47,7 @@ final class WatchModel: ObservableObject {
     /// A fuel picked on the watch.
     func select(_ newFuel: FuelType) {
         guard newFuel != fuel else { return }
-        settings.fuel = newFuel
+        WatchSync.selectOnWatch(newFuel, settings: settings) { WatchSync.shared.sendToPhone($0) }
         WidgetCenter.shared.reloadAllTimelines()
         fuel = newFuel
         content = nil
