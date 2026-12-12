@@ -97,13 +97,11 @@ final class WatchSync: NSObject, WCSessionDelegate {
             activate()
             return
         }
+        // Always queue a transfer: it survives the watch app being suspended. A reachable phone
+        // also gets it at once; the phone drops the later duplicate by its timestamp.
+        session.transferUserInfo(pick)
         if session.isReachable {
-            session.sendMessage(pick, replyHandler: nil) { _ in
-                // Reachability can change between the check and delivery.
-                session.transferUserInfo(pick)
-            }
-        } else {
-            session.transferUserInfo(pick)
+            session.sendMessage(pick, replyHandler: nil, errorHandler: nil)
         }
         SharedSettings().pendingWatchPick = nil
     }
@@ -232,7 +230,15 @@ final class WatchSync: NSObject, WCSessionDelegate {
 
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState,
                  error: Error?) {
+        #if os(iOS)
+        // A failed activation must not make every later Siri run wait for it.
+        guard activationState == .activated else {
+            DispatchQueue.main.async { self.awaitingActivation = false }
+            return
+        }
+        #else
         guard activationState == .activated else { return }
+        #endif
         DispatchQueue.main.async {
             #if os(iOS)
             self.flush()
