@@ -4,7 +4,7 @@ With your permission, Pumperly uses your location to find fuel and EV charging s
 
 ## Nearby stations and prices
 
-Each feature below sends your position and a fuel code to Pumperly’s station service. EV charging has its own code. The app rounds latitude and longitude to three decimal places (about 110 m) before sending them. Each request includes the app version. It carries no user or device ID. The service logs the fuel code.
+Each feature below sends your position and a fuel code to Pumperly’s station service. EV charging has its own code. The app rounds latitude and longitude to three decimal places (about 110 m) before sending them. Each request includes the app version. It carries no user or device ID. The service may log the fuel code and the position rounded to two decimal places (about 1 km). These logs hold no user or device ID.
 
 - **iPhone app.** When the map gets a position, the app can also fetch nearby stations for offline use. This works even without a widget. While the map keeps getting positions, the app can fetch again after 15 minutes or after you move 1 km. It waits at least a minute between these requests.
 - **iPhone widgets.** The “Cheapest nearby” widgets on the Home Screen and Lock Screen look up prices when they refresh.
@@ -18,7 +18,7 @@ Your iPhone and watch each save the last rounded position and the time it was me
 
 With permission, a nearby search can send the saved position if a fresh one is unavailable. If the position is over two hours old, results refer to your “Last known area”. Searches stop using it after seven days.
 
-The iPhone app and its widgets share one offline cache. It holds the latest station list, prices, fuel, rounded search position and time. They use it for up to 24 hours. The cache file never leaves your iPhone. A new list replaces the old one.
+The iPhone app and its widgets share one offline cache. It holds the latest station list, prices, fuel, rounded search position and time. They use it for up to 24 hours. The cache file never leaves your iPhone. A new list replaces the old one. An expired list or position stays on the device until it is replaced or location access ends. On the watch, a saved position also stays after access ends, but it is not used or sent.
 
 When the iPhone app detects that location permission has ended, it clears both the saved position and the cache. This also happens when “Allow Once” expires or you switch to “Ask Next Time”. Without permission, the watch skips the lookup even if it has a saved position.
 
