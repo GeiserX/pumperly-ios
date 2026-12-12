@@ -34,7 +34,7 @@ final class ShellModel: NSObject, ObservableObject {
     #endif
 
     init(settings: SharedSettings = SharedSettings(),
-         notifyWatch: @escaping @MainActor (FuelType) -> Void = { WatchSync.shared.send(fuel: $0) }) {
+         notifyWatch: @escaping @MainActor (FuelType) -> Void = { _ in WatchSync.shared.refreshCurrentFuel() }) {
         self.settings = settings
         self.notifyWatch = notifyWatch
         fuelBridge = FuelBridge(settings: settings)

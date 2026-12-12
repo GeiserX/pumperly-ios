@@ -36,8 +36,8 @@ final class FuelBridge: NSObject, WKScriptMessageHandler {
         onChange(fuel)
     }
 
-    static func publish(_ fuel: FuelType) {
+    static func publish(_: FuelType) {
         WidgetCenter.shared.reloadAllTimelines()
-        WatchSync.shared.send(fuel: fuel)
+        WatchSync.shared.phoneFuelSelected()
     }
 }

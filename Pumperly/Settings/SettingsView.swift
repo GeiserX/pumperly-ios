@@ -54,7 +54,7 @@ struct SettingsView: View {
             // No swipe-down past the first question until a fuel is picked.
             .interactiveDismissDisabled(fuel == nil)
             // Also covers a watch app installed after the fuel was chosen.
-            .onAppear { if let fuel { WatchSync.shared.send(fuel: fuel) } }
+            .onAppear { if fuel != nil { WatchSync.shared.refreshCurrentFuel() } }
             .onReceive(NotificationCenter.default.publisher(for: .watchFuelReceived)) { _ in
                 fuel = SharedSettings().fuel
             }
@@ -81,6 +81,6 @@ struct SettingsView: View {
         SharedSettings().fuel = option
         SharedSettings().hasChosenFuel = true
         WidgetCenter.shared.reloadTimelines(ofKind: "CheapestNearby")
-        WatchSync.shared.send(fuel: option)
+        WatchSync.shared.phoneFuelSelected()
     }
 }

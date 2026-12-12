@@ -111,7 +111,7 @@ enum CarPlayMapping {
     /// so the phone does not ask again on its next launch.
     @MainActor
     static func choose(_ fuel: FuelType, in settings: SharedSettings,
-                       notifyWatch: @MainActor (FuelType) -> Void = { WatchSync.shared.send(fuel: $0) }) {
+                       notifyWatch: @MainActor (FuelType) -> Void = { _ in WatchSync.shared.phoneFuelSelected() }) {
         settings.fuel = fuel
         settings.hasChosenFuel = true
         notifyWatch(fuel)
