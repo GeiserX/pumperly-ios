@@ -26,7 +26,6 @@ final class WatchSync: NSObject, WCSessionDelegate {
 
     static let fuelKey = "fuel"
     private static let pickedAtKey = "fuelPickedAt"
-    private static let lastPublishedKey = "watch.lastPublishedFuel"
     private static let lastReceivedKey = "watch.lastPhoneFuel"
 
     static func context(for fuel: FuelType) -> [String: Any] {
@@ -117,8 +116,14 @@ final class WatchSync: NSObject, WCSessionDelegate {
     @MainActor private var awaitingActivation = false
 
     @MainActor
-    func send(fuel: FuelType) {
-        Self.recordPhoneFuel(fuel, defaults: SharedSettings().defaults)
+    func phoneFuelSelected() {
+        Self.recordPhoneChoice(defaults: SharedSettings().defaults)
+        refreshCurrentFuel()
+    }
+
+    /// Shell and settings refreshes only republish the stored choice.
+    @MainActor
+    func refreshCurrentFuel() {
         guard WCSession.isSupported() else { return }
         awaitingActivation = true
         activate()
@@ -141,27 +146,18 @@ final class WatchSync: NSObject, WCSessionDelegate {
         }
     }
 
-    /// A shell refresh must not give an existing choice a newer timestamp.
     @MainActor
-    static func recordPhoneFuel(_ fuel: FuelType, defaults: UserDefaults,
-                                at time: TimeInterval = Date().timeIntervalSince1970) {
-        guard defaults.string(forKey: lastPublishedKey) != fuel.rawValue else { return }
+    static func recordPhoneChoice(defaults: UserDefaults,
+                                  at time: TimeInterval = Date().timeIntervalSince1970) {
         let stamp = max(time, defaults.double(forKey: pickedAtKey).nextUp)
         defaults.set(stamp, forKey: pickedAtKey)
-        defaults.set(fuel.rawValue, forKey: lastPublishedKey)
     }
 
     /// Activation and installation publish the stored choice, even if the map is already on it.
     @MainActor
     static func publishCurrentFuel(settings: SharedSettings, update: ([String: Any]) -> Void) {
-        let fuel = settings.fuel
-        // The initial snapshot predates any queued watch pick.
-        if settings.defaults.string(forKey: lastPublishedKey) == nil {
-            settings.defaults.set(fuel.rawValue, forKey: lastPublishedKey)
-        } else {
-            recordPhoneFuel(fuel, defaults: settings.defaults)
-        }
-        var context = Self.context(for: fuel)
+        var context = Self.context(for: settings.fuel)
+        // A phone with no recorded choice predates every queued watch pick.
         context[pickedAtKey] = settings.defaults.double(forKey: pickedAtKey)
         // WatchConnectivity can coalesce equal contexts across installations. Only
         // fuelPickedAt orders choices, so a fresh publication cannot override a newer pick.
@@ -188,7 +184,6 @@ final class WatchSync: NSObject, WCSessionDelegate {
         guard let fuel = fuel(from: pick), let time = pick[pickedAtKey] as? TimeInterval,
               time.isFinite, time > settings.defaults.double(forKey: pickedAtKey) else { return false }
         settings.defaults.set(time, forKey: pickedAtKey)
-        settings.defaults.set(fuel.rawValue, forKey: lastPublishedKey)
         if !settings.hasChosenFuel || settings.fuel != fuel {
             // Only a committed map navigation changes webFuel.
             settings.fuel = fuel

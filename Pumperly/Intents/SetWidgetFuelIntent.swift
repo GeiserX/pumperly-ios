@@ -26,7 +26,7 @@ struct SetWidgetFuelIntent: AppIntent {
     /// A Shortcut may run without ever opening the map.
     @MainActor
     func apply(to settings: SharedSettings, reload: () -> Void,
-               notifyWatch: @MainActor (FuelType) -> Void = { WatchSync.shared.send(fuel: $0) }) {
+               notifyWatch: @MainActor (FuelType) -> Void = { _ in WatchSync.shared.phoneFuelSelected() }) {
         settings.fuel = fuel.fuel
         settings.hasChosenFuel = true
         reload()
