@@ -16,16 +16,20 @@ struct SetWidgetFuelIntent: AppIntent {
         self.fuel = fuel
     }
 
+    @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         apply(to: SharedSettings(), reload: { WidgetCenter.shared.reloadAllTimelines() })
         return .result(dialog: IntentDialog(stringLiteral: Self.dialog(for: fuel.fuel)))
     }
 
-    /// Writes the fuel and the "chosen" flag, then refreshes the widgets. Split out for tests.
-    func apply(to settings: SharedSettings, reload: () -> Void) {
+    /// A Shortcut may run without ever opening the map.
+    @MainActor
+    func apply(to settings: SharedSettings, reload: () -> Void,
+               notifyWatch: (FuelType) -> Void = { WatchSync.shared.send(fuel: $0) }) {
         settings.fuel = fuel.fuel
         settings.hasChosenFuel = true
         reload()
+        notifyWatch(fuel.fuel)
     }
 
     static func dialog(for fuel: FuelType, bundle: Bundle = .main) -> String {
