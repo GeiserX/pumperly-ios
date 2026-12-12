@@ -4,7 +4,7 @@ import WatchConnectivity
 import WidgetKit
 #endif
 
-/// Keeps the watch's fuel in step with the iPhone's widget fuel, over WatchConnectivity.
+/// Keeps the watch's fuel in step with the iPhone's shared fuel, over WatchConnectivity.
 ///
 /// The iPhone sends `{"fuel": raw}` as its application context whenever its fuel changes. The
 /// watch stores it in its own App Group container. A fuel picked on the watch afterwards stays

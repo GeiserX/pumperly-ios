@@ -1,6 +1,6 @@
 import CoreLocation
 
-/// When the page receives a position, also fetches the stations near it for the widget fuel and
+/// When the page receives a position, also fetches the stations near it for the shared fuel and
 /// caches them on the device, so the app and the widget have something to show with no network.
 /// Throttled: a new fetch after 15 minutes, or sooner after moving 1 km (but never twice within a
 /// minute, so driving with the map open does not send a request per kilometre).

@@ -197,7 +197,7 @@ final class DemoFlowUITests: XCTestCase {
         pause(4)
     }
 
-    /// The widget fuel screen from the Home Screen quick action, as a user changes it later.
+    /// The fuel screen from the Home Screen quick action, as a user changes it later.
     /// `XCUIApplication.open(_:)` would relaunch the app, flash a blank screen and lose the route.
     private func openWidgetFuelSettings() {
         step("home screen")
@@ -205,19 +205,19 @@ final class DemoFlowUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         pause(2)
         let icon = showPumperlyIcon()
-        step("quick actions: widget fuel")
+        step("quick actions: fuel")
         icon.press(forDuration: 1.5)
         pause(2)
         let widgetFuel = springboard.buttons["Your fuel"]
         XCTAssertTrue(widgetFuel.waitForExistence(timeout: 5), springboardDump("Your fuel quick action"))
         widgetFuel.tap()
-        step("widget fuel settings")
+        step("fuel settings")
         let diesel = app.buttons["settings.fuel.B7"]
-        XCTAssertTrue(diesel.waitForExistence(timeout: 15), "widget fuel screen not found\n\(app.debugDescription)")
+        XCTAssertTrue(diesel.waitForExistence(timeout: 15), "fuel screen not found\n\(app.debugDescription)")
         pause(2)
         diesel.tap()
         pause(2)
-        XCTAssertTrue(closeFuelScreen(), "the widget fuel screen did not close\n\(app.debugDescription)")
+        XCTAssertTrue(closeFuelScreen(), "the fuel screen did not close\n\(app.debugDescription)")
         pause(1)
     }
 

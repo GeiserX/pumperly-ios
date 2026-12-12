@@ -8,7 +8,7 @@ struct CheapestNearbyIntent: AppIntent {
     static let description = IntentDescription(
         LocalizedStringResource("intent.cheapest.description", table: "Intents"))
 
-    /// Empty means the widget's fuel.
+    /// Empty means the shared fuel.
     @Parameter(title: LocalizedStringResource("param.fuel", table: "Intents"))
     var fuel: FuelChoice?
 

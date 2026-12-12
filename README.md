@@ -21,10 +21,10 @@ Pumperly for iOS is the iPhone app for [Pumperly](https://pumperly.com), the ope
 
 - The full Pumperly route planner, with fuel and EV prices along the route, from the live site.
 - A "Cheapest nearby" widget in small and medium sizes: the cheapest of the 50 nearest stations within 10 km for your fuel, refreshed about hourly. Tapping a station opens its page in the app.
-- One native setting, the widget's fuel, asked once on first launch and reachable from the widget or by holding the app icon.
-- Siri, Shortcuts and Spotlight: ask for the cheapest fuel near you, change the widget fuel, or go back to Pumperly, without opening a screen first.
+- One native setting, your fuel, asked once on first launch. The map, the widgets, Siri and the watch all use it, and changing it in any of them changes it everywhere. Reach it from the map, the widget or by holding the app icon.
+- Siri, Shortcuts and Spotlight: ask for the cheapest fuel near you, change your fuel, or go back to Pumperly, without opening a screen first.
 - Lock Screen widgets in the circular, rectangular and inline sizes, with the cheapest price around you.
-- An Apple Watch app with the three cheapest stations nearby, plus complications for the watch face. The fuel follows the iPhone.
+- An Apple Watch app with the three cheapest stations nearby, plus complications for the watch face. It uses the same fuel as the iPhone.
 - Works offline: the app and the widget show the last known cheapest stations nearby, with the time they were fetched.
 - CarPlay support is in the code and switched on once Apple grants the fueling entitlement.
 - Native location: the site and the widget share one iOS permission, and only pumperly.com pages can read it.
@@ -34,7 +34,7 @@ Pumperly for iOS is the iPhone app for [Pumperly](https://pumperly.com), the ope
 - English and Spanish.
 
 <p align="center">
-  <img src="docs/images/screenshot-settings.png" alt="Widget fuel setting" width="240">
+  <img src="docs/images/screenshot-settings.png" alt="Fuel setting" width="240">
   <img src="docs/images/screenshot-offline.png" alt="Offline screen" width="240">
 </p>
 

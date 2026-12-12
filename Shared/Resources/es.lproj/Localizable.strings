@@ -47,7 +47,7 @@
 "settings.title.firstRun" = "Tu combustible";
 "settings.fuel" = "Tu combustible";
 "settings.fuel.footer" = "El mapa, el widget, Siri y el reloj usan este combustible. También puedes cambiarlo en la parte de arriba del mapa.";
-"settings.intro" = "Elige el combustible que usas. El mapa se abre con sus precios, y el widget «Lo más barato cerca» de tu pantalla de inicio también lo muestra. Después puedes cambiarlo en la parte de arriba del mapa.";
+"settings.intro" = "Elige el combustible que usas. El mapa se abre con sus precios, y los widgets, Siri y el reloj también lo usan. Después puedes cambiarlo en la parte de arriba del mapa.";
 "settings.done" = "Hecho";
 
 /* Diálogos de la web */
