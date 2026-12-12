@@ -1,4 +1,5 @@
 import CoreLocation
+import UIKit
 import WebKit
 import XCTest
 @testable import Pumperly
@@ -26,38 +27,106 @@ final class GeolocationBridgeTests: XCTestCase {
     }
 
     @MainActor
-    private func loadPage(_ script: String, handler: WKScriptMessageHandler) -> WKWebView {
+    private final class PageNavigation: NSObject, WKNavigationDelegate {
+        let finished = XCTestExpectation(description: "Geolocation fixture navigation")
+        private(set) var error: Error?
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            finished.fulfill()
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            self.error = error
+            finished.fulfill()
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            self.error = error
+            finished.fulfill()
+        }
+    }
+
+    @MainActor private var window: UIWindow?
+    @MainActor private weak var previousKeyWindow: UIWindow?
+
+    override func tearDown() async throws {
+        await MainActor.run {
+            window?.isHidden = true
+            window?.rootViewController = nil
+            window = nil
+            previousKeyWindow?.makeKey()
+            previousKeyWindow = nil
+        }
+        try await super.tearDown()
+    }
+
+    @MainActor
+    private func loadPage(_ script: String, handler: WKScriptMessageHandler,
+                          file: StaticString = #filePath, line: UInt = #line) async -> WKWebView? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else {
+            XCTFail("No window scene available for the geolocation fixture", file: file, line: line)
+            return nil
+        }
+        // Keep the page visible so WebKit doesn't suspend the fixture under load.
+        previousKeyWindow = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        self.window = window
         let configuration = WKWebViewConfiguration()
         configuration.userContentController.addUserScript(GeolocationBridge.userScript)
         configuration.userContentController.add(handler, name: GeolocationBridge.handlerName)
-        let webView = WKWebView(frame: .zero, configuration: configuration)
+        let webView = WKWebView(frame: window.bounds, configuration: configuration)
+        (handler as? GeolocationBridge)?.webView = webView
+        let controller = UIViewController()
+        controller.view = webView
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+
+        let navigation = PageNavigation()
+        webView.navigationDelegate = navigation
+        defer { webView.navigationDelegate = nil }
         webView.loadHTMLString("<script>\(script)</script>", baseURL: URL(string: "https://pumperly.com/"))
-        return webView
-    }
-
-    @MainActor
-    private func loadPage(_ script: String, bridge: GeolocationBridge) -> WKWebView {
-        let webView = loadPage(script, handler: bridge)
-        bridge.webView = webView
-        return webView
-    }
-
-    @MainActor
-    private func waitFor(seconds: TimeInterval, _ condition: () -> Bool) async throws {
-        let deadline = Date().addingTimeInterval(seconds)
-        while !condition() && Date() < deadline { try await Task.sleep(nanoseconds: 50_000_000) }
-    }
-
-    @MainActor
-    private func waitForResult(_ webView: WKWebView, seconds: TimeInterval) async throws -> Any? {
-        let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline {
-            if let value = try? await webView.evaluateJavaScript("window.result"), !(value is NSNull) {
-                return value
-            }
-            try await Task.sleep(nanoseconds: 50_000_000)
+        let status = await XCTWaiter.fulfillment(of: [navigation.finished], timeout: 30)
+        guard status == .completed else {
+            XCTFail("Geolocation fixture did not finish loading within 30 seconds", file: file, line: line)
+            return nil
         }
-        return nil
+        if let error = navigation.error {
+            XCTFail("Geolocation fixture failed to load: \(error)", file: file, line: line)
+            return nil
+        }
+        return webView
+    }
+
+    @MainActor
+    private func waitFor(_ event: String, file: StaticString = #filePath, line: UInt = #line,
+                         _ condition: @MainActor () async throws -> Bool) async throws -> Bool {
+        let deadline = ContinuousClock.now + .seconds(30)
+        while ContinuousClock.now < deadline {
+            if try await condition() { return true }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTFail("Timed out after 30 seconds waiting for \(event)", file: file, line: line)
+        return false
+    }
+
+    @MainActor
+    private func waitForResult(_ webView: WKWebView, file: StaticString = #filePath, line: UInt = #line) async throws -> Any? {
+        var result: Any?
+        let received = try await waitFor("window.result", file: file, line: line) {
+            result = try await webView.evaluateJavaScript("window.result ?? null")
+            return result != nil && !(result is NSNull)
+        }
+        return received ? result : nil
+    }
+
+    /// Both negative checks use callbacks that leave their result set once fired.
+    @MainActor
+    private func assertNoResultForOneSecond(_ webView: WKWebView, file: StaticString = #filePath,
+                                            line: UInt = #line) async throws {
+        try await Task.sleep(for: .seconds(1))
+        let hasResult = try await webView.evaluateJavaScript("window.result !== undefined")
+        XCTAssertEqual(hasResult as? Bool, false, file: file, line: line)
     }
 
     private func isolatedStorage() throws -> (SharedSettings, StationCache) {
@@ -82,9 +151,9 @@ final class GeolocationBridgeTests: XCTestCase {
         }
         let manager = FakeLocationManager()
         let bridge = GeolocationBridge(manager: manager, prefetcher: prefetcher)
-        let webView = loadPage("navigator.geolocation.getCurrentPosition(function () {});", bridge: bridge)
-        defer { _ = webView }
-        try await waitFor(seconds: 10) { manager.calls.contains("ask") }
+        guard await loadPage("navigator.geolocation.getCurrentPosition(function () {});",
+                             handler: bridge) != nil else { return }
+        guard try await waitFor("permission request", { manager.calls.contains("ask") }) else { return }
         let fix = CLLocation(latitude: 41, longitude: -4)
         bridge.locationManager(manager, didUpdateLocations: [fix])
         XCTAssertNil(settings.lastLocation())
@@ -93,7 +162,7 @@ final class GeolocationBridgeTests: XCTestCase {
         bridge.locationManagerDidChangeAuthorization(manager)
         bridge.locationManager(manager, didUpdateLocations: [fix])
         let task = try XCTUnwrap(prefetcher.inFlight)
-        try await waitFor(seconds: 5) { response != nil }
+        guard try await waitFor("station fetch", { response != nil }) else { return }
         let pending = try XCTUnwrap(response)
         XCTAssertNotNil(settings.lastLocation())
         // A snapshot from an earlier fetch, which the revocation must remove.
@@ -157,13 +226,13 @@ final class GeolocationBridgeTests: XCTestCase {
         let manager = FakeLocationManager()
         manager.status = .authorizedWhenInUse
         let bridge = GeolocationBridge(manager: manager)
-        let webView = loadPage("""
+        guard let webView = await loadPage("""
             navigator.geolocation.getCurrentPosition(
               function () { window.result = "position"; },
               function (e) { window.result = e.code; },
               { timeout: 200, maximumAge: 60000 });
-            """, bridge: bridge)
-        let result = try await waitForResult(webView, seconds: 10)
+            """, handler: bridge) else { return }
+        guard let result = try await waitForResult(webView) else { return }
         XCTAssertEqual(result as? Int, 3)
     }
 
@@ -171,13 +240,12 @@ final class GeolocationBridgeTests: XCTestCase {
     @MainActor
     func testOneShotSendsItsOptions() async throws {
         let handler = SilentHandler()
-        let webView = loadPage("""
+        guard await loadPage("""
             navigator.geolocation.getCurrentPosition(function () {}, function () {}, { timeout: 200, maximumAge: 60000 });
-            """, handler: handler)
-        try await waitFor(seconds: 10) { !handler.bodies.isEmpty }
+            """, handler: handler) != nil else { return }
+        guard try await waitFor("one-shot options", { !handler.bodies.isEmpty }) else { return }
         XCTAssertEqual((handler.bodies.first?["maximumAge"] as? NSNumber)?.doubleValue, 60000)
         XCTAssertEqual((handler.bodies.first?["timeout"] as? NSNumber)?.doubleValue, 200)
-        _ = webView
     }
 
     /// The time spent on the permission prompt must not count against the page's timeout:
@@ -186,22 +254,21 @@ final class GeolocationBridgeTests: XCTestCase {
     func testTimeoutStartsOnlyAfterPermissionIsGranted() async throws {
         let manager = FakeLocationManager()
         let bridge = GeolocationBridge(manager: manager)
-        let webView = loadPage("""
+        guard let webView = await loadPage("""
             navigator.geolocation.getCurrentPosition(
               function () { window.result = "position"; },
               function (e) { window.result = e.code; },
               { timeout: 200 });
-            """, bridge: bridge)
-        try await waitFor(seconds: 10) { manager.calls.contains("ask") }
+            """, handler: bridge) else { return }
+        guard try await waitFor("the permission request", { manager.calls.contains("ask") }) else { return }
         XCTAssertFalse(manager.calls.contains("request"))
         // The person is still on the prompt, well past the 200 ms timeout.
-        let whilePrompting = try await waitForResult(webView, seconds: 1)
-        XCTAssertNil(whilePrompting)
+        try await assertNoResultForOneSecond(webView)
 
         manager.status = .authorizedWhenInUse
         bridge.locationManagerDidChangeAuthorization(manager)
         XCTAssertEqual(manager.calls.last, "request")
-        let afterGrant = try await waitForResult(webView, seconds: 10)
+        guard let afterGrant = try await waitForResult(webView) else { return }
         XCTAssertEqual(afterGrant as? Int, 3)
     }
 
@@ -212,14 +279,13 @@ final class GeolocationBridgeTests: XCTestCase {
         let manager = FakeLocationManager()
         manager.status = .authorizedWhenInUse
         let bridge = GeolocationBridge(manager: manager)
-        let webView = loadPage("""
+        guard await loadPage("""
             navigator.geolocation.watchPosition(function () {}, function () {});
             navigator.geolocation.getCurrentPosition(function () {}, function () {});
-            """, bridge: bridge)
-        try await waitFor(seconds: 10) { manager.calls.count >= 3 }
+            """, handler: bridge) != nil else { return }
+        guard try await waitFor("the watch restart", { manager.calls.count >= 3 }) else { return }
         XCTAssertEqual(Array(manager.calls.suffix(2)), ["stop", "start"])
         XCTAssertFalse(manager.calls.contains("request"))
-        _ = webView
     }
 
     /// With no watch, a one-shot asks CoreLocation for a single fix.
@@ -228,12 +294,11 @@ final class GeolocationBridgeTests: XCTestCase {
         let manager = FakeLocationManager()
         manager.status = .authorizedWhenInUse
         let bridge = GeolocationBridge(manager: manager)
-        let webView = loadPage("""
+        guard await loadPage("""
             navigator.geolocation.getCurrentPosition(function () {}, function () {});
-            """, bridge: bridge)
-        try await waitFor(seconds: 10) { !manager.calls.isEmpty }
+            """, handler: bridge) != nil else { return }
+        guard try await waitFor("a location request", { !manager.calls.isEmpty }) else { return }
         XCTAssertEqual(manager.calls, ["request"])
-        _ = webView
     }
 
     /// When the last watch ends while a one-shot still waits, the one-shot gets its own request.
@@ -242,28 +307,26 @@ final class GeolocationBridgeTests: XCTestCase {
         let manager = FakeLocationManager()
         manager.status = .authorizedWhenInUse
         let bridge = GeolocationBridge(manager: manager)
-        let webView = loadPage("""
+        guard await loadPage("""
             var id = navigator.geolocation.watchPosition(function () {}, function () {});
             navigator.geolocation.getCurrentPosition(function () {}, function () {});
             navigator.geolocation.clearWatch(id);
-            """, bridge: bridge)
-        try await waitFor(seconds: 10) { manager.calls.last == "request" }
+            """, handler: bridge) != nil else { return }
+        guard try await waitFor("the pending one-shot request", { manager.calls.last == "request" }) else { return }
         XCTAssertEqual(Array(manager.calls.suffix(2)), ["stop", "request"])
-        _ = webView
     }
 
     /// Without a timeout the call keeps waiting, as the web API says.
     @MainActor
     func testOneShotWithoutTimeoutKeepsWaiting() async throws {
         let handler = SilentHandler()
-        let webView = loadPage("""
+        guard let webView = await loadPage("""
             navigator.geolocation.getCurrentPosition(
               function () { window.result = "position"; },
               function (e) { window.result = e.code; });
-            """, handler: handler)
-        let result = try await waitForResult(webView, seconds: 1)
-        XCTAssertNil(result)
-        // The page ran and asked natively, so the nil above is a real wait, not a blank page.
+            """, handler: handler) else { return }
+        guard try await waitFor("the one-shot message", { !handler.bodies.isEmpty }) else { return }
+        try await assertNoResultForOneSecond(webView)
         XCTAssertEqual(handler.bodies.first?["op"] as? String, "get")
         XCTAssertEqual((handler.bodies.first?["maximumAge"] as? NSNumber)?.doubleValue, 0)
         XCTAssertTrue(handler.bodies.first?["timeout"] is NSNull)
