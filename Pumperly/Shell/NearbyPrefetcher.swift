@@ -16,14 +16,22 @@ final class NearbyPrefetcher {
     static let minimumInterval: TimeInterval = 60
     static let distanceKm = 1.0
 
+    typealias Fetch = @MainActor (Double, Double, FuelType) async throws -> [Station]
+
     private let settings: SharedSettings
     private let cache: () -> StationCache?
+    private let fetch: Fetch
     private var last: Attempt?
-    private var inFlight = false
+    private(set) var inFlight: Task<Void, Never>?
 
-    init(settings: SharedSettings = SharedSettings(), cache: @escaping () -> StationCache? = { StationCache.appGroup }) {
+    init(settings: SharedSettings = SharedSettings(),
+         cache: @escaping () -> StationCache? = { StationCache.appGroup },
+         fetch: @escaping Fetch = { latitude, longitude, fuel in
+             try await StationsAPI.fetchNearest(latitude: latitude, longitude: longitude, fuel: fuel)
+         }) {
         self.settings = settings
         self.cache = cache
+        self.fetch = fetch
     }
 
     nonisolated static func shouldFetch(latitude: Double, longitude: Double, now: Date, last: Attempt?) -> Bool {
@@ -34,17 +42,28 @@ final class NearbyPrefetcher {
         return StationCache.distanceKm(last.latitude, last.longitude, latitude, longitude) >= distanceKm
     }
 
-    func positionDelivered(_ location: CLLocation, now: Date = Date()) {
+    func permissionRevoked() {
+        inFlight?.cancel()
+        inFlight = nil
+        last = nil
+        settings.clearLocation()
+        cache()?.clear()
+    }
+
+    func positionDelivered(_ location: CLLocation, manager: CLLocationManager, now: Date = Date()) {
+        guard OneShotLocator.isAllowed(manager.authorizationStatus) else { return }
         let c = location.coordinate
-        guard !inFlight, let cache = cache(),
+        settings.saveLocation(latitude: c.latitude, longitude: c.longitude, at: now)
+        guard inFlight == nil, let cache = cache(),
               Self.shouldFetch(latitude: c.latitude, longitude: c.longitude, now: now, last: last) else { return }
         last = Attempt(date: now, latitude: c.latitude, longitude: c.longitude)
-        inFlight = true
         let fuel = settings.fuel
-        Task {
-            defer { inFlight = false }
-            guard let stations = try? await StationsAPI.fetchNearest(latitude: c.latitude, longitude: c.longitude,
-                                                                     fuel: fuel) else { return }
+        inFlight = Task {
+            // Revocation already detached this task. A new grant may have started another.
+            defer { if !Task.isCancelled { inFlight = nil } }
+            guard !Task.isCancelled, OneShotLocator.isAllowed(manager.authorizationStatus),
+                  let stations = try? await fetch(c.latitude, c.longitude, fuel),
+                  !Task.isCancelled, OneShotLocator.isAllowed(manager.authorizationStatus) else { return }
             try? cache.save(StationCache.Snapshot(savedAt: now, fuel: fuel, latitude: c.latitude,
                                                   longitude: c.longitude, stations: stations))
         }

@@ -13,8 +13,7 @@ final class GeolocationBridge: NSObject, WKScriptMessageHandler, CLLocationManag
 
     weak var webView: WKWebView?
     private let manager: CLLocationManager
-    private let settings = SharedSettings()
-    private let prefetcher = NearbyPrefetcher()
+    private let prefetcher: NearbyPrefetcher
     /// A pending getCurrentPosition call, with the page's options in milliseconds.
     private struct OneShot {
         var maximumAge: Double
@@ -87,7 +86,8 @@ final class GeolocationBridge: NSObject, WKScriptMessageHandler, CLLocationManag
         return WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: false)
     }
 
-    init(manager: CLLocationManager = CLLocationManager()) {
+    init(manager: CLLocationManager = CLLocationManager(), prefetcher: NearbyPrefetcher? = nil) {
+        self.prefetcher = prefetcher ?? NearbyPrefetcher()
         self.manager = manager
         super.init()
         manager.delegate = self
@@ -133,8 +133,7 @@ final class GeolocationBridge: NSObject, WKScriptMessageHandler, CLLocationManag
         case .notDetermined:
             manager.requestWhenInUseAuthorization()
         case .denied, .restricted:
-            settings.clearLocation()
-            StationCache.appGroup?.clear()
+            prefetcher.permissionRevoked()
             reject(Array(oneShotIDs.keys) + watchIDs, code: 1, message: "Location permission denied")
             oneShotIDs.removeAll()
             watchIDs.removeAll()
@@ -186,9 +185,9 @@ final class GeolocationBridge: NSObject, WKScriptMessageHandler, CLLocationManag
     }
 
     private func deliver(_ location: CLLocation) {
-        let c = location.coordinate
-        settings.saveLocation(latitude: c.latitude, longitude: c.longitude)
-        prefetcher.positionDelivered(location)
+        guard !oneShotIDs.isEmpty || !watchIDs.isEmpty,
+              OneShotLocator.isAllowed(manager.authorizationStatus) else { return }
+        prefetcher.positionDelivered(location, manager: manager)
         let ids = Array(oneShotIDs.keys) + watchIDs
         oneShotIDs.removeAll()
         resolve(ids, with: location)
@@ -231,11 +230,11 @@ final class GeolocationBridge: NSObject, WKScriptMessageHandler, CLLocationManag
         let status = manager.authorizationStatus
         MainActor.assumeIsolated {
             // Permission withdrawn: the widget must not keep using a position saved earlier.
-            if status == .denied || status == .restricted {
-                settings.clearLocation()
-                StationCache.appGroup?.clear()
+            if !oneShotIDs.isEmpty || !watchIDs.isEmpty {
+                proceed()
+            } else if status == .denied || status == .restricted {
+                prefetcher.permissionRevoked()
             }
-            if !oneShotIDs.isEmpty || !watchIDs.isEmpty { proceed() }
         }
     }
 

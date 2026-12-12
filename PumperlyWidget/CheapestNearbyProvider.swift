@@ -25,11 +25,17 @@ struct CheapestNearbyProvider: TimelineProvider {
     /// last position the app saved stand in. Without permission no position is used or sent.
     /// A good answer is cached on the device; a failed fetch shows the cached stations instead
     /// when they are for this fuel, at most a day old and taken near this position.
+    @MainActor
     static func loadEntry(now: Date = Date()) async -> CheapestNearbyEntry {
         let settings = SharedSettings()
         let fuel = settings.fuel
         let coordinate: CLLocationCoordinate2D
-        switch await WidgetLocator.locate() {
+        let outcome = await WidgetLocator.locate()
+        let manager = CLLocationManager()
+        guard manager.isAuthorizedForWidgetUpdates else {
+            return TimelineMapping.entry(date: now, fuel: fuel, result: nil)
+        }
+        switch outcome {
         case .coordinate(let latitude, let longitude):
             coordinate = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
         case .unavailable:
@@ -44,10 +50,16 @@ struct CheapestNearbyProvider: TimelineProvider {
         do {
             let stations = try await StationsAPI.fetchNearest(latitude: coordinate.latitude,
                                                               longitude: coordinate.longitude, fuel: fuel)
+            guard manager.isAuthorizedForWidgetUpdates else {
+                return TimelineMapping.entry(date: now, fuel: fuel, result: nil)
+            }
             try? cache?.save(StationCache.Snapshot(savedAt: now, fuel: fuel, latitude: coordinate.latitude,
                                                    longitude: coordinate.longitude, stations: stations))
             return TimelineMapping.entry(date: now, fuel: fuel, result: .success(stations))
         } catch {
+            guard manager.isAuthorizedForWidgetUpdates else {
+                return TimelineMapping.entry(date: now, fuel: fuel, result: nil)
+            }
             return TimelineMapping.entry(date: now, fuel: fuel, result: .failure(error),
                                          cached: cache?.load(fuel: fuel, now: now),
                                          near: (coordinate.latitude, coordinate.longitude))
