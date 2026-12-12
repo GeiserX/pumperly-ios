@@ -55,6 +55,16 @@ struct StationCache: Sendable {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .secondsSince1970
         try encoder.encode(snapshot).write(to: fileURL, options: .atomic)
+        // An atomic write replaces the file, so exclude each new copy from device backups.
+        var url = fileURL
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        do {
+            try url.setResourceValues(values)
+        } catch {
+            clear()
+            throw error
+        }
     }
 
     /// The saved snapshot if it is fresh enough (and for `fuel`, when given). A missing or
