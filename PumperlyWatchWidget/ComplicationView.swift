@@ -13,6 +13,8 @@ struct ComplicationSummary: Equatable {
 
     var compactValue = "—"
     var compactUnit: String?
+    /// One short value for the narrow corner label: a charger's price per kWh alone, else `value`.
+    var cornerValue = "—"
 
     init(entry: CheapestNearbyEntry) {
         switch entry.content {
@@ -22,6 +24,8 @@ struct ComplicationSummary: Equatable {
             value = first?.valueText ?? "—"
             compactValue = first?.circularValue ?? "—"
             compactUnit = first?.circularUnit
+            cornerValue = first.flatMap { row in row.charging != nil ? row.priceText.map { "\($0)/kWh" } : nil }
+                ?? value
             detail = first?.name ?? ""
             distance = first?.distanceText
         case .needsLocation:
@@ -73,7 +77,7 @@ struct ComplicationView: View {
                     .font(.title3)
                     .widgetAccentable()
                     .widgetLabel {
-                        Text(summary.distance == nil ? summary.detail : summary.value)
+                        Text(summary.distance == nil ? summary.detail : summary.cornerValue)
                     }
             case .accessoryInline:
                 Label {

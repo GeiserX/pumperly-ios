@@ -52,6 +52,27 @@ final class StationsDecodingTests: XCTestCase {
         XCTAssertNil(stations.last?.evFees)
     }
 
+    func testMalformedEVFeesKeepTheStation() throws {
+        let json = """
+        {"type": "FeatureCollection", "features": [
+          {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-3.70, 40.42]},
+           "properties": {"id": "1", "externalId": "x1", "country": "ES", "name": "Station A", "brand": null,
+             "city": "Town A", "price": 0.5, "currency": "EUR", "distanceKm": 0.4, "powerKw": 50,
+             "evFees": {"sessionFee": "free", "sessionFeeRules": [{"note": "no fee"}], "perMinute": 0.05, "afterMin": 12.6}}},
+          {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-3.71, 40.43]},
+           "properties": {"id": "2", "externalId": "x2", "country": "ES", "name": "Station B", "brand": null,
+             "city": "Town A", "price": null, "currency": "EUR", "distanceKm": 0.9, "powerKw": 22, "evFees": "n/a"}}
+        ]}
+        """
+        let stations = try StationsAPI.decode(Data(json.utf8))
+        XCTAssertEqual(stations.map(\.name), ["Station A", "Station B"])
+        XCTAssertNil(stations[0].evFees?.sessionFee)
+        XCTAssertNil(stations[0].evFees?.sessionFeeRules)
+        XCTAssertEqual(stations[0].evFees?.perMinute, 0.05)
+        XCTAssertEqual(stations[0].evFees?.afterMin, 13)
+        XCTAssertNil(stations[1].evFees?.perMinute)
+    }
+
     func testErrorBodyThrows() {
         let body = Data(#"{"error":"Invalid parameters"}"#.utf8)
         XCTAssertThrowsError(try StationsAPI.decode(body))
