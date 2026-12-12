@@ -39,6 +39,15 @@ final class StationCacheTests: XCTestCase {
         XCTAssertEqual(loaded.savedAt, now)
     }
 
+    func testCacheIsExcludedFromBackupAfterEverySave() throws {
+        for fuel in [FuelType.b7, .e5] {
+            try cache.save(try snapshot(fuel: fuel))
+            let url = URL(fileURLWithPath: cache.fileURL.path)
+            let values = try url.resourceValues(forKeys: [.isExcludedFromBackupKey])
+            XCTAssertEqual(values.isExcludedFromBackup, true)
+        }
+    }
+
     func testSnapshotsOlderThanADayAreIgnored() throws {
         try cache.save(try snapshot())
         XCTAssertNotNil(cache.load(now: now.addingTimeInterval(23 * 3600)))
