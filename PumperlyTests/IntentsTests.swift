@@ -97,6 +97,32 @@ final class IntentsTests: XCTestCase {
                        "Nearest charger: Slow, 1.0 km away.")
     }
 
+    func testEVDialogIncludesEnergyPriceAndFees() throws {
+        let stations = try StationsAPI.decode(Fixture.data("nearest-ev-mixed"))
+        let rows = TimelineMapping.rows(from: stations, fuel: .ev, locale: english)
+        let text = CheapestNearbyLookup.dialog(for: .stations(rows), fuel: .ev, bundle: try englishBundle)
+        XCTAssertEqual(text, "Nearest charger: Station A, 150 kW, €0.590 per kilowatt-hour, 0.4 km away. "
+                        + "Session fee of €1.50. An additional €0.06 per minute after 30 min.")
+        let priceOnly = CheapestNearbyLookup.dialog(for: .stations(Array(rows.suffix(1))), fuel: .ev,
+                                                     bundle: try englishBundle)
+        XCTAssertEqual(priceOnly, "Nearest charger: Station C, €0.390 per kilowatt-hour, 2.2 km away.")
+    }
+
+    func testSpanishEVDialogQualifiesVariableSessionFees() throws {
+        var charger = station("a", name: "Station A", price: 0.42, km: 1)
+        charger.evFees = EVFees(sessionFee: 2, sessionFeeRules: [.init(fee: 1), .init(fee: 2)],
+                                perMinute: 0.003, afterMin: 0)
+        let rows = TimelineMapping.rows(from: [charger], fuel: .ev, locale: Locale(identifier: "es_ES"))
+        let path = try XCTUnwrap(Bundle(for: ShellModel.self).path(forResource: "es", ofType: "lproj"))
+        let spanish = try XCTUnwrap(Bundle(path: path))
+        let text = CheapestNearbyLookup.dialog(for: .stations(rows), fuel: .ev, bundle: spanish)
+        XCTAssertTrue(text.contains("por kilovatio hora"), text)
+        XCTAssertTrue(text.contains("Cargo de hasta 2,00"), text)
+        XCTAssertTrue(text.contains("por sesión."), text)
+        XCTAssertTrue(text.contains("Se añaden 0,003"), text)
+        XCTAssertTrue(text.hasSuffix("por minuto."), text)
+    }
+
     func testEmptyResultsSayNothingSellsTheFuel() async throws {
         let (answer, _) = await lookup(.h2, location: .coordinate(latitude: 40.4, longitude: -3.7),
                                        result: .success([station("1", name: "No price", price: nil, km: 1)]))

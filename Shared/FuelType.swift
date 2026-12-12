@@ -25,7 +25,7 @@ enum FuelType: String, CaseIterable, Codable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
-    /// EV chargers have no price in the API, so the widget sorts them by distance.
+    /// Whether to rank by price. EV chargers stay nearest first even when a tariff is available.
     var hasPrice: Bool { self != .ev }
 
     var label: String {
