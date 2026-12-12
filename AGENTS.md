@@ -31,8 +31,13 @@ CI (`.github/workflows/ci.yml`) runs the same on `macos-latest` for every pull r
 ```
 Pumperly/            app target (com.pumperly.app)
   Shell/             WKWebView shell: ShellModel, NavigationPolicy, ShellError, GeolocationBridge, ErrorView
-  Settings/          the widget fuel screen
+  Settings/          the fuel screen: one fuel shared by the map, widgets, Siri and watch
+  Intents/           Siri and Shortcuts: cheapest nearby, set fuel, open Pumperly
+  Watch/             WatchSync: keeps the watch on the same fuel over WatchConnectivity
+  CarPlay/           CarPlay scene (off until Apple grants the fueling entitlement)
 PumperlyWidget/      WidgetKit extension (com.pumperly.app.widget): provider and one-shot location
+PumperlyWatch/       watchOS app (com.pumperly.app.watchkitapp): the cheapest stations nearby
+PumperlyWatchWidget/ watchOS complications (com.pumperly.app.watchkitapp.widget)
 Shared/              compiled into both targets: AppConfig, FuelType, SharedSettings (App Group),
                      StationsAPI, TimelineMapping, widget views, strings and colours
 PumperlyTests/       unit tests, with fixtures copied from the live API
@@ -47,10 +52,10 @@ The Android app ([GeiserX/Pumperly-android](https://github.com/GeiserX/Pumperly-
 - Location goes only to a top-level https pumperly.com page. The injected script denies other frames, and `GeolocationBridge` checks the frame's origin again natively. Keep both checks.
 - Certificate errors are never bypassed: no `didReceive challenge` override.
 - The user agent ends with `PumperlyiOS/<version>` (WebKit's `applicationNameForUserAgent`). The site may rely on it.
-- The widget reads only the App Group `group.com.pumperly.app`. Coordinates are rounded to 3 decimals before they leave the device.
+- The fuel is one setting in the App Group `group.com.pumperly.app`, shared by the map, the widgets, Siri and the watch. Never add a second, per-target fuel. The widgets read only that App Group. Coordinates are rounded to 3 decimals before they leave the device.
 - Debug-only launch hooks (`PUMPERLY_UITEST_*`, `PUMPERLY_START_URL`) sit behind `#if DEBUG`; Release builds never contain them.
 - Every user-facing string exists in English and Spanish (`Shared/Resources/*.lproj`, `InfoPlist.strings`); Spanish keeps its accents. A unit test checks the error and fuel strings.
-- When the app starts reading or sending new data, update both `PrivacyInfo.xcprivacy` files.
+- When the app starts reading or sending new data, update all four `PrivacyInfo.xcprivacy` files (app, widget, watch app, watch widget) and `PRIVACY.md`.
 
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:970c3bf2 -->
 ## Beads Issue Tracker
