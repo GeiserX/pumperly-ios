@@ -65,13 +65,18 @@ struct StationsView: View {
                     .foregroundStyle(.secondary)
             }
             .accessibilityIdentifier("watch.loading")
-        case .stations(let rows):
+        case .stations(let rows), .lastKnownArea(let rows):
             Section {
+                if rows.isEmpty { Text("location.lastKnownArea.empty") }
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     StationRowView(row: row, isCheapest: index == 0)
                 }
             } header: {
-                Text("watch.title", tableName: WatchText.table)
+                if case .lastKnownArea = model.content {
+                    Text("location.lastKnownArea")
+                } else {
+                    Text("watch.title", tableName: WatchText.table)
+                }
             }
             refreshButton
         case .needsLocation:
@@ -109,6 +114,7 @@ struct StationsView: View {
 
     private var isMessage: Bool {
         if case .stations = model.content { return false }
+        if case .lastKnownArea(let rows) = model.content { return rows.isEmpty }
         return true
     }
 }

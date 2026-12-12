@@ -24,6 +24,8 @@
 "fuel.category.other" = "Other";
 
 /* Widget */
+"location.lastKnownArea" = "Last known area";
+"location.lastKnownArea.empty" = "No stations in your last known area.";
 "widget.title" = "Cheapest nearby";
 "widget.description" = "The cheapest stations near you for your fuel.";
 "widget.needsLocation" = "Open Pumperly and allow location to see stations near you.";

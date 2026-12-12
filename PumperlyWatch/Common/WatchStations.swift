@@ -14,15 +14,17 @@ enum WatchStations {
         #endif
         let latitude: Double
         let longitude: Double
+        var isLastKnownArea = false
         switch await WatchLocator.locate(askPermission: askPermission) {
-        case .coordinate(let lat, let lon):
+        case .coordinate(let lat, let lon, let timestamp):
             // Rounded to about 110 m, for the complications' fallback.
-            settings.saveLocation(latitude: lat, longitude: lon, at: now)
+            settings.saveLocation(latitude: lat, longitude: lon, at: timestamp)
             (latitude, longitude) = (lat, lon)
         case .unavailable:
-            guard let saved = settings.lastLocation(now: now) else {
+            guard let saved = settings.savedLocation(now: now) else {
                 return TimelineMapping.entry(date: now, fuel: fuel, result: nil)
             }
+            isLastKnownArea = saved.isLastKnownArea
             (latitude, longitude) = (saved.latitude, saved.longitude)
         case .denied:
             return TimelineMapping.entry(date: now, fuel: fuel, result: nil)
@@ -30,6 +32,7 @@ enum WatchStations {
         do {
             let stations = try await StationsAPI.fetchNearest(latitude: latitude, longitude: longitude, fuel: fuel)
             return TimelineMapping.entry(date: now, fuel: fuel, result: .success(stations))
+                .inLastKnownArea(isLastKnownArea)
         } catch {
             return TimelineMapping.entry(date: now, fuel: fuel, result: .failure(error))
         }

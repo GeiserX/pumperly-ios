@@ -16,6 +16,7 @@ final class GeolocationBridge: NSObject, WKScriptMessageHandler, CLLocationManag
     private let prefetcher: NearbyPrefetcher
     /// A pending getCurrentPosition call, with the page's options in milliseconds.
     private struct OneShot {
+        let requestedAt = Date()
         var maximumAge: Double
         var timeout: Double?
         var timerArmed = false
@@ -24,6 +25,7 @@ final class GeolocationBridge: NSObject, WKScriptMessageHandler, CLLocationManag
     private var watchIDs: Set<Int> = []
     /// Bumped on every page change, so a timer from the old page never rejects a new page's id.
     private var generation = 0
+    private var retryTask: Task<Void, Never>?
 
     static var userScript: WKUserScript {
         let hosts = AppConfig.allowedHosts.sorted().map { "\"\($0)\"" }.joined(separator: ",")
@@ -123,6 +125,7 @@ final class GeolocationBridge: NSObject, WKScriptMessageHandler, CLLocationManag
     /// Stops location updates when the page goes away (navigation, reload).
     func reset() {
         generation += 1
+        retryTask?.cancel()
         oneShotIDs.removeAll()
         watchIDs.removeAll()
         manager.stopUpdatingLocation()
@@ -180,17 +183,39 @@ final class GeolocationBridge: NSObject, WKScriptMessageHandler, CLLocationManag
 
     /// True when a fix is valid and no older than the page's maximumAge (milliseconds).
     nonisolated static func cachedFixUsable(location: CLLocation, maximumAgeMs: Double, now: Date) -> Bool {
-        guard maximumAgeMs > 0, location.horizontalAccuracy >= 0 else { return false }
+        guard maximumAgeMs > 0, location.isUsableForNearby(now: now) else { return false }
         return now.timeIntervalSince(location.timestamp) * 1000 <= maximumAgeMs
     }
 
+    /// A one-shot ends after one callback. Space retries out if the system keeps returning
+    /// the same unusable fix, and leave each request's original timeout running.
+    private func retryPendingRequests() {
+        retryTask?.cancel()
+        guard watchIDs.isEmpty, !oneShotIDs.isEmpty else { return }
+        let pending = Set(oneShotIDs.keys)
+        retryTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard !Task.isCancelled, let self, self.watchIDs.isEmpty,
+                  !pending.isDisjoint(with: self.oneShotIDs.keys) else { return }
+            self.manager.requestLocation()
+        }
+    }
+
     private func deliver(_ location: CLLocation) {
-        guard !oneShotIDs.isEmpty || !watchIDs.isEmpty,
-              OneShotLocator.isAllowed(manager.authorizationStatus) else { return }
+        // A late fix must not consume pending requests or schedule a retry after revocation.
+        guard OneShotLocator.isAllowed(manager.authorizationStatus) else { return }
+        defer { retryPendingRequests() }
+        let now = Date()
+        guard location.isUsableForNearby(now: now) else { return }
+        let ids = oneShotIDs.filter { _, request in
+            // With maximumAge zero only a measurement taken since the request can answer it.
+            if request.maximumAge == 0 { return location.timestamp >= request.requestedAt }
+            return Self.cachedFixUsable(location: location, maximumAgeMs: request.maximumAge, now: now)
+        }.map(\.key)
+        guard !ids.isEmpty || !watchIDs.isEmpty else { return }
+        for id in ids { oneShotIDs[id] = nil }
         prefetcher.positionDelivered(location, manager: manager)
-        let ids = Array(oneShotIDs.keys) + watchIDs
-        oneShotIDs.removeAll()
-        resolve(ids, with: location)
+        resolve(ids + watchIDs, with: location)
     }
 
     private func resolve(_ ids: [Int], with location: CLLocation) {
