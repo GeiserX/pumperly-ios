@@ -14,14 +14,15 @@ final class GeolocationBridgeTests: XCTestCase {
         }
     }
 
-    /// Stands in for CoreLocation: a chosen permission state, no fixes, and a log of the calls.
+    /// Stands in for CoreLocation with a chosen permission state, optional cached fix and call log.
     private final class FakeLocationManager: CLLocationManager {
         var status: CLAuthorizationStatus = .notDetermined
         var accuracy: CLAccuracyAuthorization = .fullAccuracy
         override var accuracyAuthorization: CLAccuracyAuthorization { accuracy }
         var calls: [String] = []
         override var authorizationStatus: CLAuthorizationStatus { status }
-        override var location: CLLocation? { nil }
+        var cachedFix: CLLocation?
+        override var location: CLLocation? { cachedFix }
         override func requestWhenInUseAuthorization() { calls.append("ask") }
         override func requestLocation() { calls.append("request") }
         override func startUpdatingLocation() { calls.append("start") }
@@ -429,6 +430,35 @@ final class GeolocationBridgeTests: XCTestCase {
         bridge.locationManager(manager, didUpdateLocations: [fix])
         guard let result = try await waitForResult(webView) else { return }
         XCTAssertEqual(result as? String, "4,4")
+    }
+
+    @MainActor
+    func testCachedOneShotRestoresSavedPositionAfterPermissionRenewal() async throws {
+        let (settings, _) = try isolatedStorage()
+        let manager = FakeLocationManager()
+        let prefetcher = NearbyPrefetcher(settings: settings, cache: { nil })
+        let bridge = GeolocationBridge(manager: manager, prefetcher: prefetcher)
+        settings.saveLocation(latitude: 41, longitude: -4)
+        bridge.locationManagerDidChangeAuthorization(manager)
+        XCTAssertNil(settings.savedLocation())
+
+        guard let webView = await loadPage("""
+            navigator.geolocation.getCurrentPosition(
+              function (p) { window.result = p.coords.latitude; },
+              function () { window.result = "error"; },
+              { maximumAge: 60000 });
+            """, handler: bridge) else { return }
+        guard try await waitFor("the permission request", { manager.calls.contains("ask") }) else { return }
+        manager.cachedFix = CLLocation(latitude: 40, longitude: -3)
+        manager.status = .authorizedWhenInUse
+        bridge.locationManagerDidChangeAuthorization(manager)
+
+        let result = try await waitForResult(webView)
+        XCTAssertEqual(result as? Double, 40)
+        XCTAssertFalse(manager.calls.contains("request"))
+        let saved = try XCTUnwrap(settings.lastLocation())
+        XCTAssertEqual(saved.latitude, 40)
+        XCTAssertEqual(saved.longitude, -3)
     }
 
     func testCachedFixWithinMaximumAgeIsUsable() {

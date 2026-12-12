@@ -179,6 +179,7 @@ final class GeolocationBridge: NSObject, WKScriptMessageHandler, CLLocationManag
         let ids = oneShotIDs.filter { Self.cachedFixUsable(location: cached, maximumAgeMs: $0.value.maximumAge, now: now) }.map(\.key)
         guard !ids.isEmpty else { return }
         for id in ids { oneShotIDs[id] = nil }
+        prefetcher.positionDelivered(cached, manager: manager, now: now)
         resolve(ids, with: cached)
     }
 
