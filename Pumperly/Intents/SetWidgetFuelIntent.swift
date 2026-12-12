@@ -19,6 +19,7 @@ struct SetWidgetFuelIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         apply(to: SharedSettings(), reload: { WidgetCenter.shared.reloadAllTimelines() })
+        await WatchSync.shared.finishIntentDelivery()
         return .result(dialog: IntentDialog(stringLiteral: Self.dialog(for: fuel.fuel)))
     }
 

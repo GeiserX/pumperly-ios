@@ -102,6 +102,71 @@ final class WatchTargetsTests: XCTestCase {
     }
 
     @MainActor
+    func testRelaunchDoesNotRestampACarPlayChoiceOverALaterWatchPick() throws {
+        let phone = try makeSettings()
+        let watch = try makeSettings()
+        WatchSync.publishCurrentFuel(settings: phone) { _ in }
+        CarPlayMapping.choose(.e5, in: phone) { fuel in
+            WatchSync.recordPhoneFuel(fuel, defaults: phone.defaults, at: 10)
+        }
+        var queued: [String: Any] = [:]
+        WatchSync.selectOnWatch(.lpg, settings: watch, at: 20) { queued = $0 }
+        WatchSync.publishCurrentFuel(settings: phone) { context in
+            XCTAssertEqual(context["fuelPickedAt"] as? TimeInterval, 10)
+        }
+        XCTAssertTrue(WatchSync.receiveWatchPick(queued, settings: phone, reload: {}, flush: {}))
+        XCTAssertEqual(phone.fuel, .lpg)
+    }
+
+    @MainActor
+    func testRepublishingChangesTheContextButKeepsThePickTime() throws {
+        let phone = try makeSettings()
+        let watch = try makeSettings()
+        let sync = WatchSync()
+        phone.fuel = .e5
+        var first: [String: Any] = [:]
+        WatchSync.publishCurrentFuel(settings: phone) { first = $0 }
+        let firstID = try XCTUnwrap(first["publicationID"] as? String)
+        let pickedAt = try XCTUnwrap(first["fuelPickedAt"] as? TimeInterval)
+        sync.apply(first, settings: watch)
+        WatchSync.selectOnWatch(.lpg, settings: watch, at: pickedAt + 1) { _ in }
+        var second: [String: Any] = [:]
+        WatchSync.publishCurrentFuel(settings: phone) { second = $0 }
+        XCTAssertNotEqual(firstID, try XCTUnwrap(second["publicationID"] as? String))
+        XCTAssertEqual(second["fuelPickedAt"] as? TimeInterval, pickedAt)
+        XCTAssertNil(sync.apply(second, settings: watch))
+        XCTAssertEqual(watch.fuel, .lpg)
+        let replacement = try makeSettings()
+        XCTAssertEqual(sync.apply(second, settings: replacement), .e5)
+    }
+
+    @MainActor
+    func testPendingPickSurvivesRelaunchUntilANewerPhoneChoiceArrives() throws {
+        let watch = try makeSettings()
+        WatchSync.selectOnWatch(.ev, settings: watch, at: 10) { _ in }
+        WatchSync.selectOnWatch(.lpg, settings: watch, at: 20) { _ in }
+        let restored = SharedSettings(defaults: watch.defaults)
+        let sync = WatchSync()
+        sync.apply(["fuel": "E5", "fuelPickedAt": 15.0], settings: restored)
+        let pending = try XCTUnwrap(restored.pendingWatchPick)
+        XCTAssertEqual(WatchSync.fuel(from: pending), .lpg)
+        XCTAssertEqual(pending["fuelPickedAt"] as? TimeInterval, 20)
+        sync.apply(["fuel": "E5", "fuelPickedAt": 25.0], settings: restored)
+        XCTAssertNil(restored.pendingWatchPick)
+        XCTAssertEqual(restored.fuel, .e5)
+    }
+
+    @MainActor
+    func testIntentWaitEndsAtActivationOrTimeout() async {
+        var pauses = 0
+        await WatchSync.waitForActivation(isActive: { pauses == 2 }, pause: { pauses += 1 })
+        XCTAssertEqual(pauses, 2)
+        pauses = 0
+        await WatchSync.waitForActivation(isActive: { false }, pause: { pauses += 1 })
+        XCTAssertEqual(pauses, 15)
+    }
+
+    @MainActor
     func testWatchPickUpdatesPhoneWidgetAndMapWithoutBouncing() throws {
         let phone = try makeSettings()
         let watch = try makeSettings()
@@ -109,17 +174,27 @@ final class WatchTargetsTests: XCTestCase {
         let shell = ShellModel(settings: phone, notifyWatch: { _ in })
         shell.start(restoredURL: nil, restoredPendingURL: nil, restoredError: .offline)
         var reloads = 0
-        WatchSync.selectOnWatch(.lpg, settings: watch) { message in
-            for _ in 0..<2 {
-                WatchSync.receiveWatchPick(message, settings: phone) { reloads += 1 }
-            }
+        var flushes = 0
+        var messages: [[String: Any]] = []
+        let model = WatchModel(settings: watch, sendToPhone: { messages.append($0) },
+                               reloadTimelines: {}, loadEntry: { fuel, _ in TimelineMapping.sample(fuel: fuel) })
+        model.select(.lpg)
+        model.select(.lpg)
+        XCTAssertEqual(model.fuel, .lpg)
+        XCTAssertEqual(messages.count, 1)
+        let message = try XCTUnwrap(messages.first)
+        for _ in 0..<2 {
+            WatchSync.receiveWatchPick(message, settings: phone, reload: { reloads += 1 }, flush: {
+                XCTAssertEqual(phone.fuel, .lpg)
+                flushes += 1
+            })
         }
+        XCTAssertEqual(flushes, 1)
         XCTAssertEqual(watch.fuel, .lpg)
         XCTAssertEqual(phone.fuel, .lpg)
         XCTAssertTrue(phone.hasChosenFuel)
         XCTAssertEqual(reloads, 1)
         XCTAssertNil(phone.webFuel)
-        shell.sceneDidBecomeActive()
         XCTAssertEqual(shell.requestedFuel, .lpg)
         sync.onFuelReceived = { _ in XCTFail("An acknowledgement must not trigger another change") }
         WatchSync.publishCurrentFuel(settings: phone) { context in
@@ -134,10 +209,10 @@ final class WatchTargetsTests: XCTestCase {
         var queued: [String: Any] = [:]
         WatchSync.selectOnWatch(.lpg, settings: watch, at: 10) { queued = $0 }
         WatchSync.selectOnWatch(.ev, settings: watch, at: 20) { message in
-            WatchSync.receiveWatchPick(message, settings: phone) {}
+            WatchSync.receiveWatchPick(message, settings: phone, reload: {}, flush: {})
         }
-        WatchSync.receiveWatchPick(queued, settings: phone) { XCTFail("Stale pick") }
-        WatchSync.receiveWatchPick(["fuel": "nonsense"], settings: phone) { XCTFail("Invalid pick") }
+        WatchSync.receiveWatchPick(queued, settings: phone, reload: {}, flush: { XCTFail("Stale pick") })
+        WatchSync.receiveWatchPick(["fuel": "nonsense"], settings: phone, reload: {}, flush: { XCTFail("Invalid pick") })
         XCTAssertEqual(phone.fuel, .ev)
     }
 
@@ -152,11 +227,11 @@ final class WatchTargetsTests: XCTestCase {
         WatchSync.selectOnWatch(.lpg, settings: watch, at: 10) { queued = $0 }
         WatchSync.publishCurrentFuel(settings: phone) { sync.apply($0, settings: watch) }
         XCTAssertEqual(watch.fuel, .lpg)
-        WatchSync.receiveWatchPick(queued, settings: phone) {}
+        WatchSync.receiveWatchPick(queued, settings: phone, reload: {}, flush: {})
         phone.fuel = .e5
         WatchSync.publishCurrentFuel(settings: phone) { sync.apply($0, settings: watch) }
         XCTAssertEqual(watch.fuel, .e5)
-        WatchSync.receiveWatchPick(queued, settings: phone) { XCTFail("Stale pick") }
+        WatchSync.receiveWatchPick(queued, settings: phone, reload: {}, flush: { XCTFail("Stale pick") })
         XCTAssertEqual(phone.fuel, .e5)
     }
 
