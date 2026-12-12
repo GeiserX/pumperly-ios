@@ -60,6 +60,77 @@ final class GeolocationBridgeTests: XCTestCase {
         return nil
     }
 
+    private func isolatedStorage() throws -> (SharedSettings, StationCache) {
+        let suite = "test.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock {
+            UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+            try FileManager.default.removeItem(at: directory)
+        }
+        return (SharedSettings(defaults: defaults), StationCache(directory: directory))
+    }
+
+    @MainActor
+    func testRevocationDuringPrefetchClearsPositionAndDiscardsLateResults() async throws {
+        let (settings, cache) = try isolatedStorage()
+        try cache.save(.init(savedAt: Date(), fuel: settings.fuel, latitude: 40, longitude: -3, stations: []))
+
+        var response: CheckedContinuation<[Station], Never>?
+        let prefetcher = NearbyPrefetcher(settings: settings, cache: { cache }) { _, _, _ in
+            await withCheckedContinuation { response = $0 }
+        }
+        let manager = FakeLocationManager()
+        let bridge = GeolocationBridge(manager: manager, prefetcher: prefetcher)
+        let webView = loadPage("navigator.geolocation.getCurrentPosition(function () {});", bridge: bridge)
+        defer { _ = webView }
+        try await waitFor(seconds: 10) { manager.calls.contains("ask") }
+        let fix = CLLocation(latitude: 41, longitude: -4)
+        bridge.locationManager(manager, didUpdateLocations: [fix])
+        XCTAssertNil(settings.lastLocation())
+
+        manager.status = .authorizedWhenInUse
+        bridge.locationManagerDidChangeAuthorization(manager)
+        bridge.locationManager(manager, didUpdateLocations: [fix])
+        let task = try XCTUnwrap(prefetcher.inFlight)
+        try await waitFor(seconds: 5) { response != nil }
+        let pending = try XCTUnwrap(response)
+        XCTAssertNotNil(settings.lastLocation())
+        XCTAssertNotNil(cache.load())
+
+        manager.status = .denied
+        bridge.locationManagerDidChangeAuthorization(manager)
+        XCTAssertTrue(task.isCancelled)
+        XCTAssertNil(settings.lastLocation())
+        XCTAssertNil(cache.load())
+
+        // The fetch succeeds despite cancellation. A late fix has no request even after a new grant.
+        pending.resume(returning: [])
+        await task.value
+        manager.status = .authorizedWhenInUse
+        bridge.locationManager(manager, didUpdateLocations: [fix])
+        XCTAssertNil(prefetcher.inFlight)
+        XCTAssertNil(settings.lastLocation())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cache.fileURL.path))
+    }
+
+    @MainActor
+    func testPrefetchRechecksPermissionBeforeAuthorizationCallbackArrives() async throws {
+        let (settings, cache) = try isolatedStorage()
+        let manager = FakeLocationManager()
+        manager.status = .authorizedAlways
+        let prefetcher = NearbyPrefetcher(settings: settings, cache: { cache }) { _, _, _ in
+            manager.status = .restricted
+            return []
+        }
+        prefetcher.positionDelivered(CLLocation(latitude: 40, longitude: -3), manager: manager)
+        let task = try XCTUnwrap(prefetcher.inFlight)
+        await task.value
+        XCTAssertEqual(manager.status, .restricted)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cache.fileURL.path))
+    }
+
     /// A one-shot with a timeout must fail with TIMEOUT (3) when no position ever arrives,
     /// so the locate button stops spinning.
     @MainActor
