@@ -213,6 +213,7 @@ targets:
         excludes:
           - Fixtures
       - path: PumperlyWatch/WatchModel.swift
+      - path: PumperlyWatch/Common/WatchLocator.swift
       - path: PumperlyTests/Fixtures
         buildPhase: resources
     settings:

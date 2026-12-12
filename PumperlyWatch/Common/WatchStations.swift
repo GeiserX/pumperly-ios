@@ -4,6 +4,7 @@ import Foundation
 enum WatchStations {
     /// A live fix first; when location is allowed but no fix came in time, the last position
     /// the watch saved stands in. Without permission no position is used or sent.
+    @MainActor
     static func loadEntry(fuel: FuelType, askPermission: Bool, settings: SharedSettings = SharedSettings(),
                           now: Date = Date()) async -> CheapestNearbyEntry {
         #if DEBUG

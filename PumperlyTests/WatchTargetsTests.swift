@@ -1,4 +1,5 @@
 import Combine
+import CoreLocation
 import XCTest
 @testable import Pumperly
 
@@ -191,6 +192,19 @@ final class WatchTargetsTests: XCTestCase {
         pauses = 0
         await WatchSync.waitForActivation(isActive: { false }, pause: { pauses += 1 })
         XCTAssertEqual(pauses, 15)
+    }
+
+    func testWatchTimeoutRequiresPermissionBeforeUsingSavedLocation() {
+        let fix = WatchLocator.Outcome.coordinate(latitude: 1, longitude: 2, timestamp: Date())
+        for status in [CLAuthorizationStatus.notDetermined, .denied, .restricted] {
+            XCTAssertEqual(WatchLocator.authorizedOutcome(.unavailable, status: status), .denied)
+            XCTAssertEqual(WatchLocator.authorizedOutcome(fix, status: status), .denied)
+        }
+        for status in [CLAuthorizationStatus.authorizedWhenInUse, .authorizedAlways] {
+            XCTAssertEqual(WatchLocator.authorizedOutcome(.unavailable, status: status), .unavailable)
+            XCTAssertEqual(WatchLocator.authorizedOutcome(fix, status: status), fix)
+            XCTAssertEqual(WatchLocator.authorizedOutcome(.denied, status: status), .denied)
+        }
     }
 
     @MainActor
