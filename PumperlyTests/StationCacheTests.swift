@@ -202,6 +202,19 @@ final class StationCacheTests: XCTestCase {
         XCTAssertTrue(header.contains(TimelineMapping.asOfText(now, now: now.addingTimeInterval(60), locale: english)), header)
     }
 
+    func testOfflineMapsLabelsNameEachStationInEnglishAndSpanish() throws {
+        let app = Bundle(for: ShellModel.self)
+        for (language, expected) in [
+            ("en", ["Open Station A in Maps", "Open Station B in Maps"]),
+            ("es", ["Abrir Station A en Mapas", "Abrir Station B en Mapas"])
+        ] {
+            let path = try XCTUnwrap(app.path(forResource: language, ofType: "lproj"))
+            let bundle = try XCTUnwrap(Bundle(path: path))
+            let labels = ["Station A", "Station B"].map { OfflineStations.mapsLabel(for: $0, bundle: bundle) }
+            XCTAssertEqual(labels, expected)
+        }
+    }
+
     func testMapsLinkOpensAppleMapsAtTheStation() throws {
         let station = try XCTUnwrap(StationsAPI.decode(Fixture.data("nearest-b7")).first)
         let url = OfflineStations.mapsURL(for: station)
