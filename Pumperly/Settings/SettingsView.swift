@@ -55,6 +55,9 @@ struct SettingsView: View {
             .interactiveDismissDisabled(fuel == nil)
             // Also covers a watch app installed after the fuel was chosen.
             .onAppear { if let fuel { WatchSync.shared.send(fuel: fuel) } }
+            .onReceive(NotificationCenter.default.publisher(for: .watchFuelReceived)) { _ in
+                fuel = SharedSettings().fuel
+            }
             .onDisappear {
                 guard let fuel else { return }
                 SharedSettings().hasChosenFuel = true
