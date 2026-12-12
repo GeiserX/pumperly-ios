@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Pumperly
 
@@ -190,6 +191,25 @@ final class WatchTargetsTests: XCTestCase {
         pauses = 0
         await WatchSync.waitForActivation(isActive: { false }, pause: { pauses += 1 })
         XCTAssertEqual(pauses, 15)
+    }
+
+    @MainActor
+    func testWatchReusesNonemptyLastKnownAreaUnlessForced() async throws {
+        let watch = try makeSettings()
+        let model = WatchModel(settings: watch, sendToPhone: { _ in }, reloadTimelines: {},
+                               loadEntry: { fuel, _ in TimelineMapping.sample(fuel: fuel).inLastKnownArea(true) })
+        let loaded = expectation(description: "Saved area loaded")
+        let observation = model.$isLoading.dropFirst().filter { !$0 }.first().sink { _ in loaded.fulfill() }
+        defer { observation.cancel() }
+        model.refresh()
+        await fulfillment(of: [loaded], timeout: 5)
+        guard case .lastKnownArea(let rows) = model.content, !rows.isEmpty else {
+            return XCTFail("Expected stations in the saved area")
+        }
+        model.refresh()
+        XCTAssertFalse(model.isLoading)
+        model.refresh(force: true)
+        XCTAssertTrue(model.isLoading)
     }
 
     @MainActor
