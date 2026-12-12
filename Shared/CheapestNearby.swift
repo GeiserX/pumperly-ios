@@ -60,9 +60,17 @@ enum TimelineMapping {
     static func topStations(from stations: [Station], fuel: FuelType, limit: Int = maxRows) -> [Station] {
         let sorted: [Station]
         if fuel.hasPrice {
-            sorted = stations.filter { $0.price != nil }.sorted {
-                ($0.price!, $0.distanceKm) < ($1.price!, $1.distanceKm)
-            }
+            let priced = stations.filter { $0.price != nil }
+            guard let nearest = priced.min(by: { $0.distanceKm < $1.distanceKm }) else { return [] }
+            // If even one conversion is missing, compare only the nearest priced station's currency.
+            let useEuroPrices = priced.allSatisfy { $0.priceEur != nil }
+            sorted = priced.compactMap { station -> (station: Station, price: Double)? in
+                guard useEuroPrices || station.currency == nearest.currency,
+                      let price = useEuroPrices ? station.priceEur : station.price else { return nil }
+                return (station, price)
+            }.sorted {
+                ($0.price, $0.station.distanceKm) < ($1.price, $1.station.distanceKm)
+            }.map { $0.station }
         } else {
             sorted = stations.sorted { $0.distanceKm < $1.distanceKm }
         }

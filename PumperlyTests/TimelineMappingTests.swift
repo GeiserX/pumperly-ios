@@ -16,6 +16,31 @@ final class TimelineMappingTests: XCTestCase {
                        "https://pumperly.com/?station=ES:4711&lat=40.43&lng=-3.7085&fuel=B7")
     }
 
+    func testRanksByEuroPriceButDisplaysLocalPrices() {
+        let chf = station(id: "A", price: 1.75, distance: 1, currency: "CHF", priceEur: 1.90)
+        let eur = station(id: "B", price: 1.80, distance: 2, priceEur: 1.80)
+        let unpriced = station(id: "C", price: nil, distance: 0.1)
+        let rows = TimelineMapping.rows(from: [chf, eur, unpriced], fuel: .b7, locale: english)
+        XCTAssertEqual(rows.map(\.id), ["B", "A"])
+        XCTAssertEqual(rows.last?.valueText, TimelineMapping.formatPrice(1.75, currency: "CHF", locale: english))
+    }
+
+    func testWithoutEuroPricesOnlyRanksTheNearestPricedStationsCurrency() {
+        let chf = station(id: "A", price: 1.75, distance: 2, currency: "CHF")
+        let eur = station(id: "B", price: 1.80, distance: 1)
+        let unpriced = station(id: "C", price: nil, distance: 0.1, currency: "CHF")
+        let rows = TimelineMapping.rows(from: [chf, eur, unpriced], fuel: .b7)
+        XCTAssertEqual(rows.map(\.id), ["B"])
+    }
+
+    func testPartialConversionFallsBackToLocalPricesBeforeLimitingRows() {
+        let eur = station(id: "A", price: 1.60, distance: 3, priceEur: 1.60)
+        let near = station(id: "B", price: 1.75, distance: 1, currency: "CHF")
+        let cheaper = station(id: "C", price: 1.70, distance: 2, currency: "CHF", priceEur: 1.85)
+        let rows = TimelineMapping.rows(from: [eur, near, cheaper], fuel: .b7, limit: 1)
+        XCTAssertEqual(rows.map(\.id), ["C"])
+    }
+
     func testEqualPricesFallBackToDistance() {
         let near = station(id: "near", price: 1.5, distance: 0.5)
         let far = station(id: "far", price: 1.5, distance: 3)
@@ -87,8 +112,10 @@ final class TimelineMappingTests: XCTestCase {
         XCTAssertEqual(TimelineMapping.displayName(station(id: "x", price: 1, distance: 1, name: "  ")), "Brand")
     }
 
-    private func station(id: String, price: Double?, distance: Double, name: String = "Station") -> Station {
+    private func station(id: String, price: Double?, distance: Double, name: String = "Station",
+                         currency: String = "EUR", priceEur: Double? = nil) -> Station {
         Station(id: id, externalId: id, country: "ES", name: name, brand: "Brand", city: "Madrid",
-                latitude: 40.4, longitude: -3.7, price: price, currency: "EUR", distanceKm: distance, powerKw: nil)
+                latitude: 40.4, longitude: -3.7, price: price, priceEur: priceEur, currency: currency,
+                distanceKm: distance, powerKw: nil)
     }
 }

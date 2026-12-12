@@ -11,6 +11,8 @@ struct Station: Codable, Equatable, Sendable {
     let latitude: Double
     let longitude: Double
     let price: Double?
+    /// Used only for ranking. Older responses and cache entries omit this field.
+    var priceEur: Double? = nil
     let currency: String
     let distanceKm: Double
     let powerKw: Double?
@@ -27,6 +29,7 @@ private struct FeatureCollection: Decodable {
             let brand: String?
             let city: String
             let price: Double?
+            let priceEur: Double?
             let currency: String
             let distanceKm: Double
             let powerKw: Double?
@@ -39,8 +42,7 @@ private struct FeatureCollection: Decodable {
 
 enum StationsAPI {
     static let radiusKm = 10.0
-    /// The API's maximum. It returns stations nearest first, so "cheapest nearby" means the
-    /// cheapest of the 50 nearest stations within the radius.
+    /// The API's maximum. Older servers ignore the sort parameter and return the nearest stations.
     static let limit = 50
 
     /// Rounds a coordinate to 3 decimals (about 110 m) before it leaves the device.
@@ -59,6 +61,9 @@ enum StationsAPI {
             URLQueryItem(name: "fuel", value: fuel.rawValue),
             URLQueryItem(name: "limit", value: String(limit)),
         ]
+        if fuel.hasPrice {
+            components.queryItems?.append(URLQueryItem(name: "sort", value: "price"))
+        }
         return components.url!
     }
 
@@ -69,7 +74,8 @@ enum StationsAPI {
             let p = feature.properties
             return Station(id: p.id, externalId: p.externalId, country: p.country, name: p.name,
                            brand: p.brand, city: p.city, latitude: coords[1], longitude: coords[0],
-                           price: p.price, currency: p.currency, distanceKm: p.distanceKm, powerKw: p.powerKw)
+                           price: p.price, priceEur: p.priceEur, currency: p.currency,
+                           distanceKm: p.distanceKm, powerKw: p.powerKw)
         }
     }
 
