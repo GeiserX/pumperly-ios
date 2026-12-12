@@ -124,9 +124,9 @@ final class AccessoryViewsTests: XCTestCase {
         let row = TimelineMapping.row(for: sample, fuel: .b7)
         let time = now.formatted(date: .omitted, time: .shortened)
         let dateAndTime = now.formatted(date: .numeric, time: .shortened)
-        XCTAssertEqual(row.reportText(now: now, bundle: try bundle("en")), "Reported \(time)")
+        XCTAssertEqual(row.reportText(now: now, bundle: try bundle("en")), "Updated \(time)")
         XCTAssertEqual(row.reportText(now: now.addingTimeInterval(9 * 86400), bundle: try bundle("es")),
-                       "Confirmado \(dateAndTime)")
+                       "Actualizado \(dateAndTime)")
     }
 
     func testCachedAccessoriesIncludeFetchTimeForTheSameLiveRows() throws {
