@@ -97,6 +97,12 @@ enum OfflineStations {
         return String(format: format, TimelineMapping.asOfText(snapshot.savedAt, now: now, locale: locale))
     }
 
+    static func mapsLabel(for stationName: String, bundle: Bundle = .main) -> String {
+        let format = NSLocalizedString("offline.openInMaps", tableName: tableName, bundle: bundle,
+                                       comment: "VoiceOver label for opening a station in Apple Maps")
+        return String(format: format, stationName)
+    }
+
     /// Apple Maps at the station, with its name as the pin label.
     static func mapsURL(for station: Station) -> URL {
         var components = URLComponents()
@@ -139,9 +145,7 @@ private struct OfflineStationsView: View {
                     Button {
                         openURL(OfflineStations.mapsURL(for: station))
                     } label: {
-                        Label(NSLocalizedString("offline.openInMaps", tableName: OfflineStations.tableName,
-                                                comment: "Button: open the station in Apple Maps"),
-                              systemImage: "map")
+                        Label(OfflineStations.mapsLabel(for: row.name), systemImage: "map")
                             .labelStyle(.iconOnly)
                     }
                     .buttonStyle(.bordered)
