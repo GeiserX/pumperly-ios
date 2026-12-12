@@ -40,7 +40,8 @@ struct CheapestNearbyProvider: TimelineProvider {
         case .coordinate(let latitude, let longitude):
             coordinate = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
         case .unavailable:
-            guard let saved = settings.savedLocation(now: now) else {
+            // The phone may have saved a fix while the widget waited for location.
+            guard let saved = settings.savedLocation() else {
                 return TimelineMapping.entry(date: now, fuel: fuel, result: nil)
             }
             isLastKnownArea = saved.isLastKnownArea
