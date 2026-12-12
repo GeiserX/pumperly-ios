@@ -108,6 +108,15 @@ final class IntentsTests: XCTestCase {
         XCTAssertEqual(priceOnly, "Nearest charger: Station C, €0.390 per kilowatt-hour, 2.2 km away.")
     }
 
+    func testLastKnownAreaEVDialogKeepsSessionAndMinuteFees() throws {
+        let stations = try StationsAPI.decode(Fixture.data("nearest-ev-mixed"))
+        let rows = TimelineMapping.rows(from: stations, fuel: .ev, locale: english)
+        let text = CheapestNearbyLookup.dialog(for: .lastKnownArea(rows), fuel: .ev, bundle: try englishBundle)
+        XCTAssertEqual(text, "In your last known area, the top result for \(FuelType.ev.label) is "
+                        + "Station A, 150 kW · €0.590/kWh. "
+                        + "Session fee of €1.50. An additional €0.06 per minute after 30 min.")
+    }
+
     func testSpanishEVDialogQualifiesVariableSessionFees() throws {
         var charger = station("a", name: "Station A", price: 0.42, km: 1)
         charger.evFees = EVFees(sessionFee: 2, sessionFeeRules: [.init(fee: 1), .init(fee: 2)],
