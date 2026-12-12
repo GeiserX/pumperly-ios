@@ -61,6 +61,20 @@ final class StationCacheTests: XCTestCase {
         XCTAssertNil(cache.load(now: now))
     }
 
+    func testCacheWrittenBeforePriceEurStillLoads() throws {
+        // A file saved by an earlier version has no priceEur key.
+        let json = """
+        {"savedAt": 1790000000, "fuel": "B7", "latitude": 40.417, "longitude": -3.704, "stations": [
+          {"id": "1", "externalId": "x1", "country": "ES", "name": "Station A", "brand": null, "city": "Town A",
+           "latitude": 40.42, "longitude": -3.70, "price": 1.5, "currency": "EUR", "distanceKm": 0.5, "powerKw": null}
+        ]}
+        """
+        try Data(json.utf8).write(to: cache.fileURL)
+        let loaded = try XCTUnwrap(cache.load(now: now))
+        XCTAssertEqual(loaded.stations.map(\.name), ["Station A"])
+        XCTAssertNil(loaded.stations[0].priceEur)
+    }
+
     func testClearRemovesTheFile() throws {
         try cache.save(try snapshot())
         cache.clear()
