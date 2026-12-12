@@ -87,6 +87,21 @@ enum CheapestNearbyLookup {
         func empty() -> String {
             String(format: text("dialog.empty"), fuel.label, Int(StationsAPI.radiusKm))
         }
+        func withFees(_ intro: String, charging: StationRow.Charging?) -> String {
+            var sentences = [intro]
+            if let charging, let fee = charging.sessionFee {
+                let key = charging.variableSessionFee ? "dialog.ev.sessionMax" : "dialog.ev.session"
+                sentences.append(String(format: text(key), fee))
+            }
+            if let fee = charging?.perMinute {
+                if let minutes = charging?.afterMin, minutes > 0 {
+                    sentences.append(String(format: text("dialog.ev.minuteAfter"), fee, String(minutes)))
+                } else {
+                    sentences.append(String(format: text("dialog.ev.minute"), fee))
+                }
+            }
+            return sentences.joined(separator: " ")
+        }
         switch answer {
         case .stations(let rows):
             guard let first = rows.first else { return empty() }
@@ -100,25 +115,14 @@ enum CheapestNearbyLookup {
             let answer = details.isEmpty
                 ? String(format: text("dialog.ev"), first.name, first.distanceText)
                 : String(format: text("dialog.ev.details"), first.name, details, first.distanceText)
-            var sentences = [answer]
-            if let charging, let fee = charging.sessionFee {
-                let key = charging.variableSessionFee ? "dialog.ev.sessionMax" : "dialog.ev.session"
-                sentences.append(String(format: text(key), fee))
-            }
-            if let fee = charging?.perMinute {
-                if let minutes = charging?.afterMin, minutes > 0 {
-                    sentences.append(String(format: text("dialog.ev.minuteAfter"), fee, String(minutes)))
-                } else {
-                    sentences.append(String(format: text("dialog.ev.minute"), fee))
-                }
-            }
-            return sentences.joined(separator: " ")
+            return withFees(answer, charging: charging)
         case .lastKnownArea(let rows):
             guard let first = rows.first else {
                 return String(format: text("dialog.lastKnownArea.empty"), fuel.label)
             }
             let station = [first.name, first.valueText].compactMap { $0 }.joined(separator: ", ")
-            return String(format: text("dialog.lastKnownArea"), fuel.label, station)
+            let intro = String(format: text("dialog.lastKnownArea"), fuel.label, station)
+            return withFees(intro, charging: first.charging)
         case .empty:
             return empty()
         case .needsLocation:
