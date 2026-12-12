@@ -17,8 +17,17 @@ struct StationRow: Equatable, Identifiable, Sendable {
     let name: String
     let distanceText: String
     let priceText: String?
+    let reportedAt: Date?
     let charging: Charging?
     let url: URL
+
+    /// A report can predate the download by weeks, so use a date beyond today.
+    func reportText(now: Date = Date(), bundle: Bundle = .main) -> String? {
+        guard let reportedAt else { return nil }
+        let today = Calendar.current.isDate(reportedAt, inSameDayAs: now)
+        let time = reportedAt.formatted(date: today ? .omitted : .numeric, time: .shortened)
+        return String(format: NSLocalizedString("price.reportedAt", bundle: bundle, comment: "Price report time"), time)
+    }
 
     var valueText: String? {
         guard let charging else { return priceText }
@@ -108,6 +117,7 @@ enum TimelineMapping {
             name: displayName(station),
             distanceText: formatDistance(station.distanceKm, locale: locale),
             priceText: station.price.map { formatPrice($0, currency: station.currency, locale: locale) },
+            reportedAt: station.price == nil ? nil : station.reportedAt,
             charging: fuel == .ev ? StationRow.Charging(
                 power: station.powerKw.map { formatPower($0, locale: locale) },
                 currency: station.currency,
@@ -160,8 +170,10 @@ enum TimelineMapping {
     /// rows for its fuel says nothing useful offline, so it reads as unavailable.
     static func entry(date: Date, snapshot: StationCache.Snapshot, locale: Locale = .current) -> CheapestNearbyEntry {
         let rows = rows(from: snapshot.stations, fuel: snapshot.fuel, locale: locale)
-        return CheapestNearbyEntry(date: date, fuel: snapshot.fuel, content: rows.isEmpty ? .unavailable : .stations(rows),
-                                   asOf: snapshot.savedAt)
+        guard !rows.isEmpty, date < snapshot.savedAt.addingTimeInterval(StationCache.maxAge) else {
+            return CheapestNearbyEntry(date: date, fuel: snapshot.fuel, content: .unavailable)
+        }
+        return CheapestNearbyEntry(date: date, fuel: snapshot.fuel, content: .stations(rows), asOf: snapshot.savedAt)
     }
 
     /// Like `entry(date:fuel:result:)`, but a failed fetch falls back to the cached stations
@@ -177,10 +189,27 @@ enum TimelineMapping {
         return entry(date: date, fuel: fuel, result: result, locale: locale)
     }
 
+    /// A reload request can be delayed. Remove rows at their deadline even without another fetch.
+    /// A successful fetch starts a new snapshot on the entry date, including on the watch.
+    static func timeline(for entry: CheapestNearbyEntry) -> Timeline<CheapestNearbyEntry> {
+        var entries = [entry]
+        switch entry.content {
+        case .stations(let rows), .lastKnownArea(let rows):
+            if !rows.isEmpty {
+                let expiry = (entry.asOf ?? entry.date).addingTimeInterval(StationCache.maxAge)
+                entries.append(CheapestNearbyEntry(date: expiry, fuel: entry.fuel, content: .unavailable))
+            }
+        default: break
+        }
+        return Timeline(entries: entries, policy: .after(nextRefresh(after: entry)))
+    }
+
     /// About hourly; sooner after a failure, including one covered by cached rows.
     static func nextRefresh(after entry: CheapestNearbyEntry) -> Date {
-        let failed = entry.content == .unavailable || entry.asOf != nil
-        return entry.date.addingTimeInterval(failed ? retryInterval : refreshInterval)
+        if let savedAt = entry.asOf {
+            return min(entry.date.addingTimeInterval(retryInterval), savedAt.addingTimeInterval(StationCache.maxAge))
+        }
+        return entry.date.addingTimeInterval(entry.content == .unavailable ? retryInterval : refreshInterval)
     }
 
     /// When cached rows were fetched: the time for today, weekday and time for an older day.
@@ -193,6 +222,12 @@ enum TimelineMapping {
         formatter.timeZone = timeZone
         formatter.setLocalizedDateFormatFromTemplate(calendar.isDate(date, inSameDayAs: now) ? "jmm" : "EEEjmm")
         return formatter.string(from: date)
+    }
+
+    static func asOfDescription(_ time: String, bundle: Bundle = .main) -> String {
+        let format = NSLocalizedString("offline.asOf", tableName: "Offline", bundle: bundle,
+                                       comment: "Widget: cached rows, with the time")
+        return String(format: format, time)
     }
 
     /// Where a tap on the whole widget goes: the cheapest station, the settings when nothing
@@ -266,21 +301,17 @@ extension EnvironmentValues {
     }
 }
 
-/// A clock and the time the cached rows were fetched; nothing when the rows are live.
+/// A clock and the time the cached rows were fetched.
 struct AsOfLabel: View {
-    @Environment(\.stationsAsOf) private var asOf
+    let text: String
 
     var body: some View {
-        if let asOf {
-            let text = TimelineMapping.asOfText(asOf)
-            HStack(spacing: 2) {
-                Image(systemName: "clock")
-                Text(text)
-            }
-            .foregroundStyle(.secondary)
-            .fixedSize()
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(String(format: NSLocalizedString("offline.asOf", tableName: "Offline", comment: "Widget: cached rows, with the time"), text))
+        HStack(spacing: 2) {
+            Image(systemName: "clock")
+            Text(text)
         }
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(TimelineMapping.asOfDescription(text))
     }
 }

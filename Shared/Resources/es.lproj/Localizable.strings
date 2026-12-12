@@ -24,6 +24,7 @@
 "fuel.category.other" = "Otros";
 
 /* Widget */
+"price.reportedAt" = "Confirmado %@";
 "location.lastKnownArea" = "Última zona conocida";
 "location.lastKnownArea.empty" = "No hay estaciones en tu última zona conocida.";
 "widget.title" = "Lo más barato cerca";
