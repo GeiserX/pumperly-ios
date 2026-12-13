@@ -71,7 +71,9 @@ final class WatchSync: NSObject, WCSessionDelegate {
             guard time.isFinite, time >= 0 else { return nil }
             if let last = defaults.object(forKey: Self.pickedAtKey) as? TimeInterval {
                 if time < last { return nil }
-                // Phone wins ties when both sides picked at the same timestamp with different fuels.
+                // Legacy zero-timestamp replays must not overwrite a watch-only pick.
+                if time == 0, last == 0, defaults.string(forKey: Self.lastReceivedKey) == fuel.rawValue { return nil }
+                // Phone wins ties when both sides picked at the same positive timestamp with different fuels.
                 if time == last, settings.fuel == fuel { return nil }
             } else if time == 0, defaults.string(forKey: Self.lastReceivedKey) == fuel.rawValue {
                 // Legacy watch with no stored timestamp: record 0 without overwriting a watch-only pick.
