@@ -69,7 +69,15 @@ final class WatchSync: NSObject, WCSessionDelegate {
         let defaults = settings.defaults
         if let time = context[Self.pickedAtKey] as? TimeInterval {
             guard time.isFinite, time >= 0 else { return nil }
-            if let last = defaults.object(forKey: Self.pickedAtKey) as? TimeInterval, time <= last { return nil }
+            if let last = defaults.object(forKey: Self.pickedAtKey) as? TimeInterval {
+                if time < last { return nil }
+                // Phone wins ties when both sides picked at the same timestamp with different fuels.
+                if time == last, settings.fuel == fuel { return nil }
+            } else if time == 0, defaults.string(forKey: Self.lastReceivedKey) == fuel.rawValue {
+                // Legacy watch with no stored timestamp: record 0 without overwriting a watch-only pick.
+                defaults.set(0.0, forKey: Self.pickedAtKey)
+                return nil
+            }
             defaults.set(time, forKey: Self.pickedAtKey)
             // This phone choice supersedes any selection still waiting for activation.
             settings.pendingWatchPick = nil
